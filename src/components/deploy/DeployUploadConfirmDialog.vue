@@ -1,7 +1,7 @@
 <template>
   <Win11Dialog
     v-model="dialogVisible"
-    :title="t('deploy.uploadConfirmTitle')"
+    :title="title"
     width="640px"
     :z-index="2100"
     :close-on-click-modal="false"
@@ -13,7 +13,7 @@
         <svg class="hint-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
-        {{ t('deploy.eventConfigSecondConfirm') }}
+        {{ hint }}
       </p>
 
       <!-- Overview Section -->
@@ -158,7 +158,7 @@
         {{ t('common.cancel') }}
       </Win11Button>
       <Win11Button variant="primary" :loading="loading" @click="handleConfirm">
-        {{ t('deploy.confirmUpload') }}
+        {{ confirmText }}
       </Win11Button>
     </template>
   </Win11Dialog>
@@ -172,6 +172,9 @@ import type { AllConfigs } from '../../types/configuration'
 
 const props = defineProps<{
   modelValue: boolean
+  title: string
+  hint: string
+  confirmText: string
   configs: AllConfigs
   loading?: boolean
 }>()
@@ -226,6 +229,7 @@ function handleCancel() {
 
 <style scoped>
 .confirm-body {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 0;

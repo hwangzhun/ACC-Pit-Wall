@@ -4,7 +4,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-2.0.5-blue.svg)
+![Version](https://img.shields.io/badge/version-3.0.0--beta.6-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Vue](https://img.shields.io/badge/Vue-3.5+-4FC08D?logo=vue.js&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2.0+-FFC131?logo=tauri&logoColor=white)
@@ -22,11 +22,13 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
 
 ## 中文版 (Chinese)
 
+桌面版 **3.0.0-beta.6** 已内置 **Agent 1.1.1**。首次通过 SSH 自动部署并配对，之后直接连接 Agent。详见 [首次部署指南](agent/README.md) 和 [测试记录](agent/VERIFICATION.md)。
+
 ### ✨ 功能特性
 
 - 🛠️ **全方位配置管理**：可视化编辑所有 7 个核心 ACC 配置文件，告别手动修改 JSON 的烦恼。
 - 💾 **预设系统**：一键保存/加载赛事配置，支持多套方案快速切换，轻松应对不同赛事需求。
-- 🚀 **SSH 远程部署**：内置 SSH 支持，可直接将配置推送到远程 Windows 服务器并运行。
+- 🚀 **Agent 远程部署**：通过 HTTPS/WSS 管理专服、同步配置和查看任务记录。
 - 📊 **LFM BOP 集成**：自动获取并导入最新的 LFM (Low Fuel Motorsport) BOP 数据。
 - 🏁 **比赛结果下载**：支持从服务器远程获取比赛结果文件。
 - 🌍 **国际化支持**：内置中英文切换，适配全球玩家。
@@ -54,15 +56,9 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
    - **JSON 导入（高级）**：用于结构化备份恢复，导入完整 Entrylist JSON 文件。
    - **对照表**：详情参考 [id_reference.md](id_reference.md)。
 3. **BOP 设置**：手动调整或一键导入 LFM BOP 数据。
-4. **远程部署流程**：
-   - 远程服务器需启用 OpenSSH (可用内置 [install_openssh.ps1](install_openssh.ps1) 脚本)，SSH 账户必须具有管理员权限。
-   - 配置 SSH 连接信息，确保 `acc-server.zip` 与主程序在同一目录，然后上传 ACC Server。
-   - 程序会自动安装固定名为 `ACCPitWallServer` 的 Windows 服务；以后通过 `sc.exe` 启动、停止和查询服务，SSH 断开不会终止 ACC Server。
-   - 已有旧版部署无需重新上传：先停止旧方式运行的 `accServer.exe`，下次启动会自动完成服务迁移。
-
-### 🛡️ 关于安全性
-- **风险提示**：连接信息以明文存储。若服务器存有重要资料，建议手动输入密码而非保存。
-- **常规使用**：仅用于游戏服务器时，保存密码影响较小。
+4. **远程部署**。完整解压客户端，在「部署 → 添加服务器」选择「首次部署」，输入 Windows 服务器 SSH 管理员信息，点击「部署并配对」后核对主机指纹。新服部署赛事配置后启动，已有服先拉取配置。默认 Agent 端口为 TCP 9843。
+5. **已有 Agent**。已配对的服务器可以直接选择。新设备选择「已有配对码」，填写服务器地址、端口和一次性配对信息。日常管理只使用 Agent。客户端不再读取或写入旧 SSH 档案，历史文件可能含明文密码，仍保留在本机。
+6. [测试范围](agent/VERIFICATION.md) · [SDK 调研](agent/SDK.md)
 
 ---
 
@@ -72,7 +68,7 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
 
 - 🛠️ **Comprehensive Config Management**: Visually edit all 7 core ACC config files.
 - 💾 **Preset System**: Save/load race configurations with one click for quick switching.
-- 🚀 **SSH Remote Deployment**: Push configurations directly to a remote Windows server.
+- 🚀 **Agent Remote Deployment**: Push configurations directly to a remote Windows server.
 - 📊 **LFM BOP Integration**: Automatically fetch and import the latest LFM BOP data.
 - 🏁 **Race Results Download**: Fetch race result files from the remote server.
 - 🌍 **Internationalization**: Built-in English/Chinese support.
@@ -99,15 +95,9 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
    - **JSON Import (Advanced)**: For structured backup and restore of full Entrylist JSON files.
    - **Reference**: See [id_reference.md](id_reference.md).
 3. **BOP Settings**: Manually adjust or import LFM BOP data.
-4. **Remote Deployment**:
-   - Enable OpenSSH on the remote server (script [install_openssh.ps1](install_openssh.ps1) provided) and use an SSH account with administrator privileges.
-   - Configure SSH, keep `acc-server.zip` beside the application, then upload ACC Server.
-   - The application installs a Windows service named `ACCPitWallServer` and uses `sc.exe` for start, stop, and status operations, so disconnecting SSH does not terminate ACC Server.
-   - Existing deployments do not need another upload: stop the legacy `accServer.exe` process once, and the next start automatically migrates it to the service.
-
-### 🛡️ Security Note
-- **Warning**: Connection info is stored in plain text. Use manual entry if the server contains sensitive data.
-- **General Use**: Saving passwords is generally safe for dedicated game servers.
+4. **Remote deployment**. Extract the desktop ZIP. In Deploy, enter the Windows SSH administrator details and verify the host key. The app installs ACC and Agent, then pairs automatically. Allow direct access to TCP 9843 from the management PC. See the [setup guide](agent/README.md).
+5. **Existing Agent**. Select a paired server or choose **Use a pairing code** on a new device. All management goes through Agent. The app leaves legacy SSH profiles untouched. Those files may still contain plaintext credentials.
+6. [Verification](agent/VERIFICATION.md) · [SDK notes](agent/SDK.md)
 
 ---
 
@@ -115,7 +105,7 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
 
 - **Frontend**: Vue 3 + TypeScript + Element Plus + Vite
 - **Desktop**: Tauri (Rust-based)
-- **Service**: Node.js + Express (SSH & File operations)
+- **Service**: Rust / Axum / Tokio / SQLite / WinSW
 
 ### 📦 第三方组件 / Third-party component
 
@@ -128,7 +118,7 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
 .
 ├── src/                 # Frontend source (Components, Services, Utils, Views, i18n)
 ├── src-tauri/           # Tauri desktop code (Rust)
-├── cfg/                 # Config templates & examples
+├── agent/               # Windows Agent, HTTPS/WSS client, setup and tests
 ├── public/              # Static assets
 └── id_reference.md      # ID lookup tables & CSV guide
 ```

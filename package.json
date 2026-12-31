@@ -1,6 +1,6 @@
 {
   "name": "acc-pitwall",
-  "version": "2.0.5",
+  "version": "3.0.0-beta.6",
   "description": "ACC Pitwall — ACC 服务器配置与部署工具",
   "author": "Hwangzhun",
   "repository": {

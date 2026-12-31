@@ -11,6 +11,9 @@
       <input
         :id="inputId"
         :type="effectiveInputType"
+        :autocomplete="autocomplete"
+        :min="min"
+        :max="max"
         :value="modelValue"
         :placeholder="placeholder"
         :disabled="disabled"
@@ -74,6 +77,9 @@ import { t } from '../../i18n'
 const props = withDefaults(defineProps<{
   modelValue?: string | number
   type?: string
+  autocomplete?: string
+  min?: number
+  max?: number
   placeholder?: string
   disabled?: boolean
   error?: string
