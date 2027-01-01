@@ -17,7 +17,9 @@ ACC Pitwall 是为《神力科莎：竞速》（Assetto Corsa Competizione，简
 
 ### 开始使用
 
-从 [Releases](https://github.com/hwangzhun/ACC-Pit-Wall/releases) 下载 `ACC-Pitwall-3.0.0-Win64.zip`，**完整解压后运行 `acc-pitwall.exe`**。管理电脑需要 Microsoft Edge WebView2 运行时。请把 `WebView2Loader.dll` 和 `acc-server.zip` 留在程序旁边，后者由客户端在部署时读取。
+1. 确认电脑运行 64 位 Windows，并已安装 Microsoft Edge WebView2 运行时。
+2. [下载 ACC-Pitwall-3.0.0-Win64-Setup.exe](https://github.com/hwangzhun/ACC-Pit-Wall/releases/download/V3.0.0/ACC-Pitwall-3.0.0-Win64-Setup.exe)，双击运行，按向导完成安装。
+3. 从桌面或开始菜单启动 **ACC Pitwall**。
 
 **只想制作配置文件？** 无需连接 Agent。按下面的步骤设置赛事，最后在「JSON 预览」中选择所需文件，复制或下载即可。
 
@@ -64,7 +66,9 @@ ACC Pitwall is a Windows desktop app for running **Assetto Corsa Competizione (A
 
 ### Get started
 
-Download `ACC-Pitwall-3.0.0-Win64.zip` from [Releases](https://github.com/hwangzhun/ACC-Pit-Wall/releases). **Extract the entire archive and run `acc-pitwall.exe`.** Your PC needs the Microsoft Edge WebView2 Runtime. Keep `WebView2Loader.dll` and `acc-server.zip` beside the executable. The app reads the server archive during deployment.
+1. Make sure you’re running 64-bit Windows and have the Microsoft Edge WebView2 Runtime installed.
+2. [Download ACC-Pitwall-3.0.0-Win64-Setup.exe](https://github.com/hwangzhun/ACC-Pit-Wall/releases/download/V3.0.0/ACC-Pitwall-3.0.0-Win64-Setup.exe), double-click it and follow the installation wizard.
+3. Launch **ACC Pitwall** from the desktop or Start menu.
 
 **Only need the configuration files?** You can prepare the event locally without connecting to an Agent. Open **JSON Preview** when you finish, select a file and copy or download it.
 
