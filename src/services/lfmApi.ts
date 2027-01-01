@@ -1,5 +1,5 @@
 import type { BopEntry } from '../types/configuration'
-import { clampAccBopRestrictor, type CarClass } from '../utils/lfmBopService'
+import { type CarClass } from '../utils/lfmBopService'
 import {
   clearLfmApiCache,
   fetchLfmBopFromApi,
@@ -23,6 +23,7 @@ export interface LfmBopItem {
 export interface LfmBopResponse {
   success: boolean
   data: LfmBopItem[]
+  skipped: number
   fromCache: boolean
   expired?: boolean
   timestamp: string
@@ -80,7 +81,7 @@ async function getLfmBopFromTauriCache(forceRefresh: boolean): Promise<LfmBopRes
       
       return {
         success: true,
-        data: entries,
+        ...entries,
         fromCache: result.from_cache,
         expired: !result.from_cache,
         timestamp: result.last_fetched_at?.toString() || Date.now().toString()
@@ -119,36 +120,28 @@ async function getTauriLfmBopStatus(): Promise<LfmBopStatus> {
 /**
  * 转换 Rust 返回的 LFM 数据格式为 LfmBopItem[]
  */
-function transformTauriBopData(data: any): LfmBopItem[] {
+export function transformTauriBopData(data: any) {
   const items: LfmBopItem[] = []
-  
-  if (Array.isArray(data)) {
-    // LFM API 返回格式: [{ track_name: "Monza", bop: { GT3: [...], GT4: [...] } }]
-    data.forEach((trackData: any) => {
-      const trackName = trackData.track_name || trackData.track
-      const bop = trackData.bop || trackData
-      
-      const classes: Array<'GT3' | 'GT4' | 'GT2'> = ['GT3', 'GT4', 'GT2']
-      
-      classes.forEach(carClass => {
-        const carList = bop[carClass]
-        if (Array.isArray(carList)) {
-          carList.forEach((car: any) => {
-            items.push({
-              track: trackName,
-              carName: car.car_name || '',
-              carModel: car.car_model || 0,
-              ballastKg: car.ballast || 0,
-              restrictor: car.restrictor || 0,
-              carClass
-            })
-          })
+  let skipped = 0
+  for (const group of Array.isArray(data) ? data : []) {
+    const track = group?.track_name || group?.track
+    const bop = group?.bop || group
+    for (const carClass of ['GT3','GT4','GT2','GTC','TCX']) {
+      const cars = bop?.[carClass]
+      if (!Array.isArray(cars)) continue
+      for (const car of cars) {
+        const ballastKg = car?.ballast ?? 0
+        const restrictor = car?.restrictor ?? 0
+        if (typeof track !== 'string' || !track.trim() || !Number.isSafeInteger(car?.car_model)
+          || car.car_model < 0 || !Number.isFinite(ballastKg) || !Number.isFinite(restrictor)) {
+          skipped++
+          continue
         }
-      })
-    })
+        items.push({track,carClass,carName:car.car_name || '',carModel:car.car_model,ballastKg,restrictor})
+      }
+    }
   }
-  
-  return items
+  return {data:items, skipped}
 }
 
 /**
@@ -168,7 +161,7 @@ export async function fetchAllLfmBop(forceRefresh?: boolean): Promise<LfmBopResp
     const apiData = await fetchLfmBopFromApi()
     return {
       success: true,
-      data: transformTauriBopData(apiData),
+      ...transformTauriBopData(apiData),
       fromCache: !forceRefresh,
       timestamp: Date.now().toString()
     }
@@ -181,7 +174,7 @@ export async function fetchAllLfmBop(forceRefresh?: boolean): Promise<LfmBopResp
       const apiData = await fetchLfmBopFromApi()
       return {
         success: true,
-        data: transformTauriBopData(apiData),
+        ...transformTauriBopData(apiData),
         fromCache: !forceRefresh,
         timestamp: Date.now().toString()
       }
@@ -258,7 +251,7 @@ export function transformServerBopToEntries(
         track: normalizedTrack,
         carModel: item.carModel,
         ballastKg: item.ballastKg,
-        restrictor: clampAccBopRestrictor(item.restrictor)
+        restrictor: Number(item.restrictor ?? 0)
       })
     }
   })

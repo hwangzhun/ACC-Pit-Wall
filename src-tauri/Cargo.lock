@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acc-pitwall"
-version = "3.0.0-beta.6"
+version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -12,6 +12,7 @@ dependencies = [
  "keyring",
  "pitwall-client",
  "reqwest 0.12.28",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
@@ -22,6 +23,8 @@ dependencies = [
  "tauri-plugin-fs",
  "tauri-plugin-shell",
  "tokio",
+ "windows",
+ "windows-version",
 ]
 
 [[package]]

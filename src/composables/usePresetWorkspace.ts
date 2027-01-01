@@ -1,6 +1,7 @@
+import { loadConfig } from '../utils/configCheck'
 import { computed, ref, type Ref } from 'vue'
 import type { AllConfigs } from '../types/configuration'
-import { normalizeSettings } from '../types/defaults'
+
 import {
   deletePreset,
   getPresets,
@@ -13,11 +14,7 @@ import {
 } from '../utils/presetManager'
 import { cloneConfigs, configsEqual } from '../utils/configDiff'
 
-function normalizeConfigs(configs: AllConfigs): AllConfigs {
-  const copy = cloneConfigs(configs)
-  copy.settings = normalizeSettings(copy.settings)
-  return copy
-}
+type LoadedPreset = PresetWithData & { migrations: string[] }
 
 export function usePresetWorkspace(configs: Ref<AllConfigs>) {
   const presets = ref<Preset[]>([])
@@ -27,7 +24,7 @@ export function usePresetWorkspace(configs: Ref<AllConfigs>) {
   const selectedPresetDetails = ref<PresetWithData | null>(null)
   const busy = ref(false)
   const detailLoading = ref(false)
-  const detailsCache = new Map<string, PresetWithData>()
+  const detailsCache = new Map<string, LoadedPreset>()
 
   const isDirty = computed(() => !configsEqual(configs.value, baseline.value))
   const sortedPresets = computed(() => [...presets.value].sort((left, right) => {
@@ -58,13 +55,14 @@ export function usePresetWorkspace(configs: Ref<AllConfigs>) {
     }
   }
 
-  async function getDetails(name: string, force = false): Promise<PresetWithData> {
+  async function getDetails(name: string, force = false): Promise<LoadedPreset> {
     const listItem = presets.value.find(preset => preset.name === name)
     const cacheKey = listItem ? `${name}:${listItem.updatedAt}` : name
     if (!force && detailsCache.has(cacheKey)) return detailsCache.get(cacheKey)!
 
     const loaded = await loadPreset(name)
-    const normalized = { ...loaded, configs: normalizeConfigs(loaded.configs) }
+    const { configs, migrations } = loadConfig(cloneConfigs(loaded.configs))
+    const normalized = { ...loaded, configs, migrations }
     for (const key of detailsCache.keys()) {
       if (key === name || key.startsWith(`${name}:`)) detailsCache.delete(key)
     }
@@ -75,14 +73,14 @@ export function usePresetWorkspace(configs: Ref<AllConfigs>) {
   async function selectPreset(name: string | null) {
     selectedPresetName.value = name
     selectedPresetDetails.value = null
-    if (!name) return
+    if (!name) { detailLoading.value = false; return }
 
     detailLoading.value = true
     try {
       const details = await getDetails(name)
       if (selectedPresetName.value === name) selectedPresetDetails.value = details
     } finally {
-      detailLoading.value = false
+      if (selectedPresetName.value === name) detailLoading.value = false
     }
   }
 

@@ -3,6 +3,8 @@
     <button
       type="button"
       role="switch"
+      :id="id"
+      :disabled="disabled"
       class="win11-toggle"
       :data-checked="checked"
       :aria-checked="checked"
@@ -21,6 +23,7 @@
 const props = withDefaults(defineProps<{
   modelValue?: number | boolean
   disabled?: boolean
+  id?: string
   label?: string
   error?: string
   hint?: string

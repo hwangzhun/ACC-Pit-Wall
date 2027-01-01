@@ -1,10 +1,12 @@
 <template>
   <Home />
   <Win11Notify />
+  <Win11Confirm />
 </template>
 
 <script setup lang="ts">
 import Home from './views/Home.vue'
+import Win11Confirm from './components/win11/Win11Confirm.vue'
 import Win11Notify from './components/win11/Win11Notify.vue'
 </script>
 

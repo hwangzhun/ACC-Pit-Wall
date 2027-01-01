@@ -13,8 +13,10 @@
         :type="effectiveInputType"
         :autocomplete="autocomplete"
         :min="min"
+        :step="step"
+        @blur="syncNumber"
         :max="max"
-        :value="modelValue"
+        :value="displayValue"
         :placeholder="placeholder"
         :disabled="disabled"
         :maxlength="maxlength"
@@ -78,6 +80,8 @@ const props = withDefaults(defineProps<{
   modelValue?: string | number
   type?: string
   autocomplete?: string
+  strictNumber?: boolean
+  step?: number | 'any'
   min?: number
   max?: number
   placeholder?: string
@@ -151,9 +155,25 @@ const emit = defineEmits<{
 
 const inputId = computed(() => props.id || `input-${Math.random().toString(36).slice(2, 9)}`)
 
+const displayValue = computed(() => {
+  if (props.strictNumber && props.min !== undefined && Number(props.modelValue) < props.min) return ''
+  return props.modelValue
+})
+
 function handleInput(event: Event) {
   const target = event.target as HTMLInputElement
+  // A rejected value can leave the DOM out of sync when the model did not change.
+  if (props.strictNumber && (!target.validity.valid || /[eE+-]/.test(target.value))) {
+    syncNumber(event)
+    return
+  }
   emit('update:modelValue', target.value)
+}
+
+function syncNumber(event: Event) {
+  if (!props.strictNumber) return
+  const input = event.target as HTMLInputElement
+  input.value = String(displayValue.value)
 }
 
 function handleClear() {

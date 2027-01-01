@@ -1,54 +1,28 @@
 <template>
   <div class="entry-list-form">
-    <Win11Card>
-      <template #title>
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-md bg-win11-accent/10 flex items-center justify-center">
-            <svg class="w-5 h-5 text-win11-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-base font-semibold text-win11-text m-0">{{ t('nav.entryList') }}</h3>
-            <p class="text-xs text-win11-text-secondary m-0">Grid Management</p>
-          </div>
+    <ConfigSection icon="team" :title="t('workspace.teams')">
+      <template #aside>
+        <div class="config-actions">
+          <Win11Button variant="secondary" @click="showImportMenu = true">{{ t('common.importExport') }}</Win11Button>
+          <Win11Button @click="editingEntry = null; dialogVisible = true">+ {{ t('common.addTeam') }}</Win11Button>
         </div>
       </template>
-
-      <div class="space-y-6">
-        <!-- 视图切换 + 工具栏 -->
-    <div class="win11-toolbar">
-      <div class="win11-toolbar-left">
-        <Win11Input
-          v-model="searchKeyword"
-          :placeholder="t('placeholder.searchEntry')"
-        />
-        <Win11Select
-          v-model="sortBy"
-          :options="sortOptions"
-          :placeholder="t('common.sortBy')"
-        />
-        <Win11Button variant="secondary" @click="toggleSortOrder">
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-          </svg>
-        </Win11Button>
-        <Win11Button
-          v-if="hasHealthIssues"
-          variant="warning"
-          size="small"
-          @click="showHealthIssuesOnly = !showHealthIssuesOnly"
-          :class="{ 'is-active': showHealthIssuesOnly }"
-        >
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-          {{ t('common.healthIssues') }} ({{ healthIssueCount }})
-        </Win11Button>
-      </div>
-
-      <div class="win11-toolbar-right">
-        <!-- 视图切换 -->
+      <ConfigToggle
+        v-model="forceEntryListModel"
+        :label="t('form.forceEntryList')"
+        :description="t('description.forceEntryList')"
+      />
+      <div v-if="entryList.entries.length" class="entry-toolbar">
+        <Win11Input v-model="searchKeyword" :placeholder="t('placeholder.searchEntry')" prefix-icon="search" clearable />
+        <div class="sort-controls">
+          <Win11Select v-model="sortBy" :options="sortOptions" :placeholder="t('common.sortBy')" />
+          <Win11Button variant="secondary" :title="t('workspace.' + sortOrder)" @click="toggleSortOrder">
+            <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h8M3 12h6M3 18h4" />
+              <path :d="sortOrder === 'asc' ? 'M17 19V5m-4 4 4-4 4 4' : 'M17 5v14m-4-4 4 4 4-4'" />
+            </svg>
+          </Win11Button>
+        </div>
         <div class="win11-view-toggle">
           <button
             class="view-toggle-btn"
@@ -67,201 +41,169 @@
             :title="t('common.viewTable')"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h18v16H3zM3 10h18M3 15h18M9 4v16" />
             </svg>
           </button>
         </div>
+      </div>
+
+      <div v-if="entryList.entries.length" class="config-actions list-summary">
+        <span>{{ filteredEntries.length }} {{ filteredEntries.length===1?tr('车队','Team'):t('common.teams') }} · {{ totalDrivers }} {{ totalDrivers===1?tr('车手','Driver'):t('common.drivers') }}</span>
         <Win11Button
-          v-if="selectedEntries.length > 0"
-          variant="danger"
-          @click="handleBatchDelete"
+          v-if="hasHealthIssues || showHealthIssuesOnly"
+          :aria-pressed="showHealthIssuesOnly"
+          variant="warning"
+          size="small"
+          @click="showHealthIssuesOnly = !showHealthIssuesOnly"
+          :class="{ 'is-active': showHealthIssuesOnly }"
         >
-          {{ t('common.deleteCount').replace('{count}', selectedEntries.length.toString()) }}
-        </Win11Button>
-        <Win11Button variant="secondary" @click="showImportMenu = !showImportMenu">
-          {{ t('common.importExport') }}
-        </Win11Button>
-        <Win11Button variant="primary" @click="dialogVisible = true">
-          {{ t('common.addTeam') }}
-        </Win11Button>
-      </div>
-    </div>
-
-        <div class="win11-toggle-row">
-          <div class="win11-toggle-info">
-            <span class="win11-toggle-label">{{ t('form.forceEntryList') }}</span>
-            <span class="win11-toggle-desc">{{ t('description.forceEntryList') }}</span>
-          </div>
-          <Win11Toggle
-            :model-value="forceEntryListModel === 1"
-            @update:model-value="forceEntryListModel = $event ? 1 : 0"
-          />
-        </div>
-
-        <div v-if="filteredEntries.length > 0" class="flex gap-2 flex-wrap">
-          <div class="win11-stat-tag">
-            <span class="font-semibold">{{ filteredEntries.length }}</span> {{ t('common.teams') }}
-          </div>
-          <div class="win11-stat-tag">
-            <span class="font-semibold">{{ totalDrivers }}</span> {{ t('common.drivers') }}
-          </div>
-          <div v-if="searchKeyword" class="win11-stat-tag">
-            {{ t('common.searchLabel').replace('{keyword}', searchKeyword) }}
-          </div>
-        </div>
-
-        <!-- 卡片视图 -->
-        <div v-if="filteredEntries.length > 0 && viewMode === 'card'" class="entries-grid">
-          <div
-            v-for="(entry, index) in filteredEntries"
-            :key="`${entry.teamName}-${entry.raceNumber}-${entry.defaultGridPosition}`"
-            class="win11-entry-card"
-            :class="{ 'is-selected': isSelected(entry) }"
-          >
-            <div class="entry-card-header">
-              <input
-                type="checkbox"
-                :checked="isSelected(entry)"
-                @change="(e) => toggleSelection(entry, (e.target as HTMLInputElement).checked)"
-                class="win11-checkbox"
-              />
-              <span class="race-number">#{{ entry.raceNumber }}</span>
-              <div class="team-info">
-                <input
-                  v-if="editingTeamName === entry"
-                  v-model="entry.teamName"
-                  class="win11-input team-name-input"
-                  @blur="editingTeamName = null"
-                  @keyup.enter="editingTeamName = null"
-                />
-                <span
-                  v-else
-                  class="team-name"
-                  @click="startEditingTeamName(entry)"
-                >
-                  {{ entry.teamName || t('common.unnamedTeam') }}
-                </span>
-                <span v-if="entry.forcedCarModel > -1" class="car-model-badge">
-                  {{ getCarLocalizedName(entry.forcedCarModel) }}
-                </span>
-              </div>
-              <div class="entry-actions">
-                <button class="win11-icon-btn" @click="handleCommand('edit', entry, index)">
-                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                  </svg>
-                </button>
-                <button class="win11-icon-btn danger" @click="handleCommand('delete', entry, index)">
-                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <div class="drivers-list">
-              <button
-                class="win11-driver-expand-btn"
-                @click.stop="toggleDriversExpanded(entry)"
-              >
-                <span class="driver-count-badge">{{ entry.drivers.length }}</span>
-                <span class="driver-count-label">{{ t('common.drivers') }}</span>
-                <svg
-                  class="expand-icon"
-                  :class="{ expanded: isDriversExpanded(entry) }"
-                  fill="none" viewBox="0 0 24 24" stroke="currentColor"
-                >
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                </svg>
-                <span v-if="entryHealthIssues(entry).length > 0" class="health-badge" :title="t('common.healthIssues')">
-                  <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                </span>
-              </button>
-
-              <div v-if="isDriversExpanded(entry)" class="drivers-list-detail">
-                <div
-                  v-for="(driver, driverIndex) in entry.drivers"
-                  :key="driverIndex"
-                  class="win11-driver-item"
-                  :class="{ 'has-issue': !isDriverHealthy(entry, driverIndex) }"
-                  @click="editDriver(entry, driver, driverIndex)"
-                >
-                  <span :class="['category-pill', `cat-${driver.driverCategory}`]">
-                    {{ getCategoryName(driver.driverCategory) }}
-                  </span>
-                  <span class="driver-name">{{ driver.firstName }} {{ driver.lastName }}</span>
-                  <span class="driver-id">{{ driver.playerID }}</span>
-                  <button
-                    class="win11-icon-btn danger"
-                    @click.stop="removeDriverFromEntry(entry, driverIndex)"
-                  >
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-                <button
-                  v-if="entry.drivers.length < 5"
-                  class="win11-add-driver-btn"
-                  @click="addDriverToEntry(entry)"
-                >
-                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                  </svg>
-                  {{ t('common.addDriver') }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 表格视图 -->
-        <EntryListTableView
-          v-if="filteredEntries.length > 0 && viewMode === 'table'"
-          :entries="filteredEntries"
-          v-model:selected="selectedEntries"
-          @edit="(entry) => handleCommand('edit', entry, 0)"
-          @delete="(entry) => handleCommand('delete', entry, 0)"
-          @batch-delete="handleBatchDelete"
-        />
-
-        <div v-if="filteredEntries.length === 0" class="win11-empty-state">
-          <svg class="w-16 h-16 text-win11-text-secondary mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
-          <p class="text-win11-text-secondary mb-4">{{ t('common.noEntryList') }}</p>
-          <div class="flex gap-2">
-            <Win11Button variant="primary" @click="dialogVisible = true">{{ t('common.addTeam') }}</Win11Button>
-            <Win11Button variant="secondary" @click="showCsvUpload = true">{{ t('common.importCsv') }}</Win11Button>
+          {{ t('common.healthIssues') }} ({{ healthIssueCount }})
+        </Win11Button>
+        <template v-if="selectedEntries.length">
+          <Win11Button variant="danger" size="small" @click="handleBatchDelete">
+            {{ t('common.deleteCount').replace('{count}', selectedEntries.length.toString()) }}
+          </Win11Button>
+          <Win11Button variant="secondary" size="small" @click="selectedEntries = []">{{ t('common.cancel') }}</Win11Button>
+        </template>
+      </div>
+
+      <!-- 卡片视图 -->
+      <div v-if="filteredEntries.length > 0 && viewMode === 'card'" class="entries-grid">
+        <div
+          v-for="(entry, index) in filteredEntries"
+          :key="index"
+          class="win11-entry-card"
+          :class="{ 'is-selected': isSelected(entry) }"
+        >
+          <div class="entry-card-header">
+            <input
+              type="checkbox"
+              :checked="isSelected(entry)"
+              @change="(e) => toggleSelection(entry, (e.target as HTMLInputElement).checked)"
+              class="win11-checkbox"
+            />
+            <span class="race-number">#{{ entry.raceNumber }}</span>
+            <div class="team-info">
+              <input
+                v-if="editingTeamName === entry"
+                v-model="entry.teamName"
+                class="win11-input team-name-input"
+                @blur="editingTeamName = null"
+                @keyup.enter="editingTeamName = null"
+              />
+              <span
+                v-else
+                class="team-name"
+                @click="startEditingTeamName(entry)"
+              >
+                {{ entry.teamName || t('common.unnamedTeam') }}
+              </span>
+              <span v-if="entry.forcedCarModel > -1" class="car-model-badge">
+                {{ getCarLocalizedName(entry.forcedCarModel) }}
+              </span>
+            </div>
+            <div class="entry-actions">
+              <button class="win11-icon-btn" :title="t('common.edit')" @click="handleCommand('edit', entry, index)">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+              </button>
+              <button class="win11-icon-btn danger" :title="t('common.delete')" @click="handleCommand('delete', entry, index)">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="drivers-list">
+            <p v-if="totals(entry)" class="config-caption">{{tr('当前赛道合计','Track total')}} · {{totals(entry)}}</p>
+            <button
+              class="win11-driver-expand-btn"
+              @click.stop="toggleDriversExpanded(entry)"
+            >
+              <span class="driver-count-badge">{{ entry.drivers.length }}</span>
+              <span class="driver-count-label">{{ entry.drivers.length===1?tr('车手','Driver'):t('common.drivers') }}</span>
+              <svg
+                class="expand-icon"
+                :class="{ expanded: isDriversExpanded(entry) }"
+                fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+              <span v-if="entryHealthIssues(entry).length > 0" class="health-badge" :title="t('common.healthIssues')">
+                <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </span>
+            </button>
+
+            <div v-if="isDriversExpanded(entry)" class="drivers-list-detail">
+              <div
+                v-for="(driver, driverIndex) in entry.drivers"
+                :key="driverIndex"
+                class="win11-driver-item"
+                :class="{ 'has-issue': !isDriverHealthy(entry, driverIndex) }"
+                @click="openDriverDialog(entry, driverIndex)"
+              >
+                <span :class="['category-pill', `cat-${driver.driverCategory}`]">
+                  {{ getCategoryName(driver.driverCategory) }}
+                </span>
+                <span class="driver-name">{{[driver.firstName,driver.lastName].filter(Boolean).join(" ") || tr("游戏内姓名","In-game name")}}</span>
+                <span class="driver-id">{{ driver.playerID }}</span>
+                <button
+                  class="win11-icon-btn danger"
+                  v-if="entry.drivers.length>1" @click.stop="removeDriverFromEntry(entry, driverIndex)"
+                >
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <button
+
+                class="win11-add-driver-btn"
+                @click="openDriverDialog(entry)"
+              >
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                {{ t('common.addDriver') }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </Win11Card>
 
-    <Win11Dialog
-      v-model="showCsvUpload"
-      :title="t('common.importCsv')"
-      width="580px"
-    >
-      <Win11Alert
-        :title="t('common.importCsvFormat')"
-        :description="t('common.mergeWithExisting')"
-        type="info"
-        show-icon
-        :closable="false"
-        class="csv-info-alert"
+      <!-- 表格视图 -->
+      <EntryListTableView
+        v-if="filteredEntries.length > 0 && viewMode === 'table'"
+        :entries="filteredEntries"
+        v-model:selected="selectedEntries"
+        @edit="(entry) => handleCommand('edit', entry, 0)"
+        @delete="(entry) => handleCommand('delete', entry, 0)"
       />
-      <div class="entry-io-dropzone">
-        <input
-          type="file"
-          accept=".csv,.txt"
-          @change="handleCsvFileChange"
-          class="win11-file-input"
-        />
+
+
+      <div v-if="!filteredEntries.length" class="config-empty">
+        <template v-if="entryList.entries.length">
+          <strong>{{ t('workspace.noMatches') }}</strong>
+          <Win11Button variant="secondary" @click="searchKeyword = ''; showHealthIssuesOnly = false">
+            {{ t('workspace.resetFilters') }}
+          </Win11Button>
+        </template>
+        <template v-else>
+          <svg class="w-12 h-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.2">
+            <path d="M6 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M3 20a7 6 0 0 1 14 0m0-15a3 3 0 0 1 0 6m1 4q4 1 4 5" />
+          </svg>
+          <strong>{{ t('common.noEntryList') }}</strong>
+          <Win11Button variant="secondary" @click="showImportMenu = true">{{ t('common.importCsv') }}</Win11Button>
+        </template>
       </div>
-    </Win11Dialog>
+    </ConfigSection>
 
     <Win11Dialog
       v-model="showImportMenu"
@@ -271,47 +213,51 @@
       <div class="entry-io-section">
         <p class="entry-io-section-title">{{ t('common.importFromFile') }}</p>
         <div class="entry-io-row">
-          <div class="entry-io-item">
-            <div class="entry-io-item-header">
-              <label class="win11-form-label">{{ t('common.importCsv') }}</label>
-              <Win11Tag size="small">{{ t('common.recommended') }}</Win11Tag>
-            </div>
-            <div class="entry-io-dropzone">
-              <input
-                type="file"
-                accept=".csv,.txt"
-                @change="handleCsvFileChange"
-                class="win11-file-input"
-              />
-            </div>
-          </div>
-          <div class="entry-io-item">
-            <label class="win11-form-label">{{ t('common.importJson') }}</label>
-            <div class="entry-io-dropzone">
-              <input
-                type="file"
-                accept=".json"
-                @change="handleJsonFileChange"
-                class="win11-file-input"
-              />
-            </div>
-          </div>
+          <label class="entry-picker">
+            <span>{{t('common.importCsv')}}</span>
+            <small>{{tr('CSV 或制表符分隔文本','CSV or tab-separated text')}}</small>
+            <input type="file" accept=".csv,.txt" @change="handleCsvFileChange" />
+          </label>
+          <label class="entry-picker">
+            <span>{{t('common.importJson')}}</span>
+            <small>entrylist.json</small>
+            <input type="file" accept=".json" @change="handleJsonFileChange" />
+          </label>
         </div>
+        <p class="config-caption">{{t('common.importCsvFormat')}}</p>
+        <button class="underline text-sm" @click="downloadCsv(true)">{{tr('下载标准 CSV 模板','Download CSV template')}}</button>
       </div>
 
+      <section v-if="draft || problems.length" class="import-summary">
+        <strong>{{filename}}</strong>
+        <div v-if="draft" class="flex gap-5">
+          <label><input type="radio" v-model="mergeWithExisting" :value="true"> {{tr('追加车队','Append teams')}}</label>
+          <label><input type="radio" v-model="mergeWithExisting" :value="false"> {{tr('替换原名单','Replace list')}}</label>
+        </div>
+        <div v-if="draft" class="import-counts">
+          <span>{{tr('导入车队','Teams')}}<b>{{draft.entries.length}}</b></span>
+          <span>{{tr('导入车手','Drivers')}}<b>{{draft.entries.reduce((n,e)=>n+e.drivers.length,0)}}</b></span>
+          <span>{{tr('确认后车队','Final teams')}}<b>{{candidate.entries.length}}</b></span>
+        </div>
+        <div style="max-height:150px;overflow:auto" v-if="problems.length||notes.length||reviewIssues.length">
+          <p class="win11-error" v-for="(error,i) in problems" :key="i">{{error}}</p>
+          <p v-for="note in notes" :key="note">{{note}}</p>
+          <p v-for="(issue,i) in reviewIssues" :key="i" :class="{'win11-error':!issue.warning}">{{issue.message}}</p>
+        </div>
+      </section>
       <Win11Divider />
 
       <div class="entry-io-section">
         <p class="entry-io-section-title">{{ t('common.exportToFile') }}</p>
         <div class="entry-io-export-row">
           <div class="entry-io-export-item">
-            <Win11Button variant="secondary" @click="handleExportJson" block>
+            <Win11Button variant="secondary" :disabled="exportBlocked" @click="handleExportJson" block>
               {{ t('common.exportJson') }}
             </Win11Button>
             <span class="entry-io-export-hint">JSON</span>
           </div>
           <div class="entry-io-export-item">
-            <Win11Button variant="secondary" @click="handleExportCsv" block>
+            <Win11Button variant="secondary" :disabled="exportBlocked" @click="downloadCsv(false)" block>
               {{ t('common.exportCsv') }}
             </Win11Button>
             <span class="entry-io-export-hint">CSV</span>
@@ -320,6 +266,7 @@
       </div>
 
       <template #footer>
+        <Win11Button v-if="draft" :disabled="blocked" @click="applyImport">{{tr('确认导入','Confirm import')}}</Win11Button>
         <Win11Button variant="secondary" @click="showImportMenu = false">
           {{ t('common.close') }}
         </Win11Button>
@@ -327,6 +274,8 @@
     </Win11Dialog>
 
     <EntryDialog
+      ref="entryDialog"
+      @close="editingEntry = null"
       v-model:visible="dialogVisible"
       :edit-entry="editingEntry"
       @confirm="handleDialogConfirm"
@@ -335,17 +284,23 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import type { EntryList, Entry, Driver } from '../types/configuration'
-import { t } from '../i18n'
+import ConfigSection from './ConfigSection.vue'
+import ConfigToggle from './ConfigToggle.vue'
+import { ref, computed, nextTick, watch } from 'vue'
+import type { EntryList, Entry } from '../types/configuration'
+import { t,tr,currentLanguage } from '../i18n'
 import { isValidSteamId } from '../utils/steamId'
-import { Win11Card, Win11Input, Win11Select, Win11Toggle, Win11Button, Win11Dialog, Win11Alert, Win11Divider, Win11Tag, notify } from './win11'
-import { parseCSV } from '../utils/csvParser'
-import { getCarLocalizedName } from '../i18n/mappings'
+import { Win11Input, Win11Select, Win11Button, Win11Dialog, Win11Divider, notify } from './win11'
+import { parseCSV,encodeCSV,csvTemplate } from '../utils/csvParser'
+import { entryIssues,normalizeList,validNumber,combinedBop } from '../utils/configCheck'
+import { downloadSingleConfig } from '../utils/configManager'
+import type { AllConfigs } from '../types/configuration'
+import { getCarLocalizedName,driverCategoryTranslations } from '../i18n/mappings'
 import EntryDialog from './EntryDialog.vue'
 import EntryListTableView from './entrylist/EntryListTableView.vue'
 
 const props = defineProps<{
+  configs:AllConfigs
   entryList: EntryList
 }>()
 
@@ -357,24 +312,36 @@ const searchKeyword = ref('')
 const sortBy = ref('teamName')
 const sortOrder = ref<'asc' | 'desc'>('asc')
 const showImportMenu = ref(false)
-const showCsvUpload = ref(false)
-const mergeWithExisting = ref(false)
+
+const mergeWithExisting = ref(true)
+const filename=ref('')
+const draft = ref<EntryList>()
+const problems=ref<string[]>([])
+const notes=ref<string[]>([])
+const candidate = computed<EntryList>(()=>mergeWithExisting.value ? {
+  ...props.entryList,entries:[...props.entryList.entries,...(draft.value?.entries??[])]
+} : draft.value??props.entryList)
+const reviewIssues=computed(()=>draft.value ? entryIssues(candidate.value,props.configs):[])
+const blocked=computed(()=>!draft.value?.entries.length || problems.value.length>0 || reviewIssues.value.some(i=>!i.warning))
+const exportBlocked=computed(()=>entryIssues(props.entryList,props.configs).some(i=>!i.warning) || !!(props.entryList.forceEntryList && props.configs.configuration.registerToLobby && !props.configs.settings.password))
+function totals(e:Entry){
+  const b=props.configs.bop.entries.find(x=>x.track===props.configs.event.track && x.carModel===e.forcedCarModel)
+  return b?combinedBop(e,b):''
+}
 const dialogVisible = ref(false)
 const editingEntry = ref<Entry | null>(null)
-const editingDriver = ref<Driver | null>(null)
-const editingDriverEntry = ref<Entry | null>(null)
-const editingDriverIndex = ref<number>(0)
+const entryDialog = ref<InstanceType<typeof EntryDialog> | null>(null)
 const editingTeamName = ref<Entry | null>(null)
 const selectedEntries = ref<Entry[]>([])
 const viewMode = ref<'card' | 'table'>('card')
 const showHealthIssuesOnly = ref(false)
 const expandedEntries = ref<Set<Entry>>(new Set())
 
-const sortOptions = [
+const sortOptions = computed(() => [
   { value: 'teamName', label: t('common.teamNameLabel') },
   { value: 'raceNumber', label: t('common.raceNumberLabel') },
   { value: 'driverCount', label: t('common.driverCountLabel') }
-]
+])
 
 const forceEntryListModel = computed({
   get: () => props.entryList.forceEntryList,
@@ -423,6 +390,14 @@ const totalDrivers = computed(() => {
   return filteredEntries.value.reduce((sum, entry) => sum + entry.drivers.length, 0)
 })
 
+// Keep bulk actions limited to entries that are still visible.
+watch(filteredEntries, visible => {
+  if (selectedEntries.value.length) {
+    const shown = new Set(visible)
+    selectedEntries.value = selectedEntries.value.filter(entry => shown.has(entry))
+  }
+})
+
 function toggleSortOrder() {
   sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc'
 }
@@ -434,12 +409,12 @@ function isSelected(entry: Entry): boolean {
 // ---- 健康检查 ----
 function entryHealthIssues(entry: Entry): string[] {
   const issues: string[] = []
-  if (!entry.teamName?.trim()) issues.push('teamName-empty')
-  if (entry.raceNumber <= 0) issues.push('raceNumber-zero')
+
+  if (!validNumber(entry.raceNumber)) issues.push('raceNumber-zero')
   if (entry.drivers.length === 0) issues.push('no-drivers')
   entry.drivers.forEach((d, i) => {
-    if (!d.lastName?.trim()) issues.push(`driver-${i}-empty-name`)
-    if (d.playerID && !isValidSteamId(d.playerID)) issues.push(`driver-${i}-invalid-steamid`)
+    if (entry.overrideDriverInfo && !d.lastName?.trim()) issues.push(`driver-${i}-empty-name`)
+    if (!d.playerID || !isValidSteamId(d.playerID)) issues.push(`driver-${i}-invalid-steamid`)
   })
   return issues
 }
@@ -492,35 +467,20 @@ function startEditingTeamName(entry: Entry) {
 }
 
 function getCategoryName(category: number): string {
-  const categories: Record<number, string> = {
-    0: t('common.categoryPlat'),
-    1: t('common.categoryGold'),
-    2: t('common.categorySilver'),
-    3: t('common.categoryBronze')
-  }
-  return categories[category] || t('common.categoryUnknown')
+  return driverCategoryTranslations[category]?.[currentLanguage.value] || t('common.categoryUnknown')
 }
 
-function editDriver(entry: Entry, driver: Driver, index: number) {
-  editingDriver.value = { ...driver }
-  editingDriverEntry.value = entry
-  editingDriverIndex.value = index
+async function openDriverDialog(entry: Entry, index?: number) {
+  editingEntry.value = entry
+  dialogVisible.value = true
+  // Load the team draft before opening its driver editor.
+  await nextTick()
+  if (index === undefined) entryDialog.value?.openAddDriver()
+  else entryDialog.value?.openEditDriver(index)
 }
 
 function removeDriverFromEntry(entry: Entry, driverIndex: number) {
   entry.drivers.splice(driverIndex, 1)
-  emit('update:entryList', props.entryList)
-}
-
-function addDriverToEntry(entry: Entry) {
-  entry.drivers.push({
-    firstName: 'New',
-    lastName: 'Driver',
-    playerID: '',
-    shortName: '',
-    driverCategory: 2,
-    nationality: 0
-  })
   emit('update:entryList', props.entryList)
 }
 
@@ -536,10 +496,13 @@ function handleCommand(command: string, entry: Entry, _index: number) {
     }
   } else if (command === 'duplicate') {
     const newEntry = JSON.parse(JSON.stringify(entry))
+    newEntry.raceNumber=-1
+    newEntry.defaultGridPosition=-1
+    newEntry.drivers=[]
+    newEntry.isServerAdmin=0
+    editingEntry.value=null
     props.entryList.entries.push(newEntry)
     emit('update:entryList', props.entryList)
-  } else if (command === 'addDriver') {
-    addDriverToEntry(entry)
   }
 }
 
@@ -556,192 +519,96 @@ function handleDialogConfirm(newEntry: Entry) {
   editingEntry.value = null
 }
 
-function handleCsvFileChange(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (file) {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const content = e.target?.result as string
-      parseAndImportCsv(content)
+let requestId = 0
+function resetImport(){
+  requestId++
+  draft.value=undefined
+  problems.value=[]
+  notes.value=[]
+  mergeWithExisting.value=true
+}
+watch(showImportMenu,resetImport)
+async function readImport(event:Event,csv:boolean) {
+  const input=event.target as HTMLInputElement
+  const file=input.files?.[0]
+  if(!file)return
+  input.value=''
+  resetImport()
+  filename.value=file.name
+  const request=requestId
+  try {
+    const bytes=new Uint8Array(await file.arrayBuffer())
+    if(request!==requestId)return
+    const content=new TextDecoder(bytes[0]===255 && bytes[1]===254 || bytes[1]===0?'utf-16le':'utf-8',{fatal:true}).decode(bytes)
+    if(csv){
+      const result=parseCSV(content)
+      problems.value=result.errors
+      if(!result.success) return
+      notes.value=result.warnings.filter(note=>!entryIssues(result.entryList).some(x=>x.message===note))
+      draft.value=result.entryList
+    }else{
+      const parsed=JSON.parse(content)
+      if(!Array.isArray(parsed?.entries)||!parsed.entries.length)throw Error(tr('名单为空或格式无效','Empty or invalid list'))
+      draft.value=normalizeList(parsed)
     }
-    reader.readAsText(file)
+  } catch(e) {
+    if(request===requestId) problems.value=[e instanceof SyntaxError || e instanceof TypeError?t('common.jsonImportFailed'):String((e as Error).message)]
   }
 }
-
-function handleJsonFileChange(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (file) {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const content = e.target?.result as string
-        const imported = JSON.parse(content) as EntryList
-        
-        if (mergeWithExisting.value) {
-          props.entryList.entries.push(...imported.entries)
-        } else {
-          props.entryList.entries = imported.entries
-        }
-        
-        if (imported.forceEntryList !== undefined) {
-          props.entryList.forceEntryList = imported.forceEntryList
-        }
-        
-        emit('update:entryList', props.entryList)
-        showImportMenu.value = false
-      } catch (error) {
-        console.error('JSON导入错误:', error)
-        alert(t('common.jsonImportFailed'))
-      }
-    }
-    reader.readAsText(file)
-  }
+function handleCsvFileChange(event:Event){void readImport(event,true)}
+function handleJsonFileChange(event:Event){void readImport(event,false)}
+function applyImport(){
+  if(blocked.value)return
+  Object.assign(props.entryList,candidate.value)
+  selectedEntries.value=[]
+  expandedEntries.value.clear()
+  searchKeyword.value=''
+  showHealthIssuesOnly.value=false
+  showImportMenu.value=false
+  emit('update:entryList',props.entryList)
+  notify.success(t('common.importSuccess'))
 }
-
-function handleExportJson() {
-  const jsonContent = JSON.stringify(props.entryList, null, 2)
-  const blob = new Blob([jsonContent], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'entrylist.json'
-  document.body.appendChild(link)
+function handleExportJson(){
+  if(!exportBlocked.value)void downloadSingleConfig('entrylist.json',props.entryList)
+}
+function downloadCsv(template:boolean){
+  if(!template&&exportBlocked.value)return
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob(['\ufeff',template?csvTemplate:encodeCSV(props.entryList)],{type:'text/csv;charset=utf-8;'}))
+  link.download=template?'entrylist-template.csv':'entrylist.csv'
   link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-function handleExportCsv() {
-  const headers = [
-    'playerID', 'teamName', 'raceNumber', 'defaultGridPosition',
-    'firstName', 'lastName', 'shortName', 'overrideDriverInfo',
-    'isServerAdmin', 'nationality', 'driverCategory', 'forcedCarModel',
-    'ballastKg', 'restrictor'
-  ]
-  
-  const rows: string[][] = []
-  
-  props.entryList.entries.forEach(entry => {
-    entry.drivers.forEach(driver => {
-      rows.push([
-        driver.playerID || '',
-        entry.teamName || '',
-        entry.raceNumber.toString() || '',
-        entry.defaultGridPosition.toString() || '',
-        driver.firstName || '',
-        driver.lastName || '',
-        driver.shortName || '',
-        entry.overrideDriverInfo?.toString() || '1',
-        entry.isServerAdmin?.toString() || '0',
-        driver.nationality?.toString() || '0',
-        driver.driverCategory?.toString() || '0',
-        entry.forcedCarModel?.toString() || '-1',
-        entry.ballastKg?.toString() || '0',
-        entry.restrictor?.toString() || '100'
-      ])
-    })
-  })
-  
-  const csvContent = [headers.join(','), ...rows.map(row => row.map(cell => `"${cell}"`).join(','))].join('\n')
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'entrylist.csv'
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-function parseAndImportCsv(content: string) {
-  const result = parseCSV(content)
-
-  if (result.errors.length > 0) {
-    console.error('CSV导入错误:', result.errors)
-    notify.error(t('common.importFailed') + ': ' + result.errors.join('; '))
-    return
-  }
-
-  const importedCount = result.entryList.entries.length
-  const warningsCount = result.warnings.length
-
-  if (mergeWithExisting.value) {
-    props.entryList.entries.push(...result.entryList.entries)
-  } else {
-    props.entryList.entries = result.entryList.entries
-  }
-
-  emit('update:entryList', props.entryList)
-  showCsvUpload.value = false
-  showImportMenu.value = false
-
-  // 重置过滤/搜索状态，确保导入后显示全部
-  showHealthIssuesOnly.value = false
-  searchKeyword.value = ''
-
-  // 导入摘要提示
-  const issueCount = props.entryList.entries.reduce(
-    (sum, e) => sum + entryHealthIssues(e).length, 0
-  )
-  const msgParts: string[] = []
-  msgParts.push(t('common.importSuccess') + ` (${importedCount} ${t('common.teams')})`)
-  if (warningsCount > 0) {
-    msgParts.push(warningsCount + ' ' + t('common.warnings'))
-  }
-  if (issueCount > 0) {
-    msgParts.push(issueCount + ' ' + t('common.healthIssues'))
-  }
-  notify.success(msgParts.join(' | '))
+  URL.revokeObjectURL(link.href)
 }
 </script>
 
 <style scoped>
-.win11-toolbar {
-  @apply flex items-center justify-between flex-wrap gap-3;
-  @apply bg-win11-surface rounded-lg p-4;
+.entry-toolbar {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 26%) auto;
+  border-top: 1px solid var(--win11-border);
+  padding-top: 16px;
 }
 
-.win11-toolbar-left {
-  @apply flex items-center gap-3 flex-wrap;
+.sort-controls { display: flex; gap: 6px; }
+.sort-controls .win11-button { height: 40px; padding: 0 11px; }
+.list-summary {
+  margin: 12px 0;
+  color: var(--win11-text-secondary);
+  font-size: var(--type-caption);
 }
+.list-summary > span { margin-right: auto; }
 
-.win11-toolbar-right {
-  @apply flex items-center gap-3;
-}
-
-.win11-form-field {
-  @apply flex flex-col gap-2;
-}
-
-.win11-form-label {
-  @apply text-sm font-medium text-win11-text;
-}
-
-.win11-toggle-row {
-  @apply flex items-center justify-between p-4;
-  @apply bg-win11-surface rounded-lg;
-}
-
-.win11-toggle-info {
-  @apply flex flex-col gap-1;
-}
-
-.win11-toggle-label {
-  @apply text-sm text-win11-text;
-}
-
-.win11-toggle-desc {
-  @apply text-xs text-win11-text-secondary;
-}
-
-.win11-stat-tag {
-  @apply px-3 py-1 rounded-full text-sm;
-  @apply bg-win11-surface text-win11-text;
+@container (max-width: 620px) {
+  .entry-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .entry-toolbar > :first-child { grid-column: 1 / -1; }
 }
 
 .entries-grid {
-  @apply grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 318px), 1fr));
+  gap: 12px;
+  align-items: start;
 }
 
 .win11-entry-card {
@@ -763,7 +630,8 @@ function parseAndImportCsv(content: string) {
 }
 
 .team-info {
-  @apply flex-1 flex flex-col gap-1;
+  @apply flex-1 flex flex-col gap-1 min-w-0;
+  overflow-wrap: anywhere;
 }
 
 .team-name {
@@ -772,11 +640,12 @@ function parseAndImportCsv(content: string) {
 }
 
 .team-name-input {
-  @apply h-8 text-sm;
+  @apply h-8 text-sm w-full bg-win11-control-bg rounded px-1;
 }
 
 .race-number {
-  @apply font-mono font-bold text-win11-accent;
+  @apply font-mono font-bold;
+  color: var(--config-accent);
 }
 
 .car-model-badge {
@@ -826,7 +695,8 @@ function parseAndImportCsv(content: string) {
 }
 
 .win11-driver-item {
-  @apply flex items-center gap-2 p-2 rounded;
+  @apply grid items-center gap-2 p-2 rounded;
+  grid-template-columns: auto minmax(0,1fr) auto;
   @apply bg-win11-control-bg text-win11-text;
   @apply cursor-pointer hover:bg-win11-control-hover-bg;
 }
@@ -835,16 +705,21 @@ function parseAndImportCsv(content: string) {
   @apply text-xs px-2 py-0.5 rounded-full font-semibold;
 }
 
-.category-pill.cat-0 { @apply bg-yellow-500/20 text-yellow-400; }
-.category-pill.cat-1 { @apply bg-yellow-400/20 text-yellow-300; }
-.category-pill.cat-2 { @apply bg-gray-400/20 text-gray-300; }
-.category-pill.cat-3 { @apply bg-amber-600/20 text-amber-400; }
+.category-pill.cat-3 { @apply bg-yellow-500/20 text-yellow-400; }
+.category-pill.cat-2 { @apply bg-yellow-400/20 text-yellow-300; }
+.category-pill.cat-1 { @apply bg-gray-400/20 text-gray-300; }
+.category-pill.cat-0 { @apply bg-amber-600/20 text-amber-400; }
 
 .driver-name {
-  @apply flex-1 text-sm;
+  @apply text-sm;
+  overflow-wrap: anywhere;
 }
 
+.win11-driver-item .win11-icon-btn { grid-area: 1 / 3 / 3; }
+
 .driver-id {
+  grid-column: 1 / 3;
+  overflow-wrap: anywhere;
   @apply text-xs font-mono text-win11-text-secondary;
 }
 
@@ -873,27 +748,15 @@ function parseAndImportCsv(content: string) {
   @apply px-1;
 }
 
-.entry-io-row {
-  @apply grid grid-cols-1 gap-3;
-}
-
-.entry-io-item {
-  @apply flex flex-col gap-2;
-}
-
-.entry-io-item-header {
-  @apply flex items-center gap-2;
-}
-
-.entry-io-dropzone {
-  @apply rounded-lg border border-win11-border bg-win11-control-bg;
-  @apply transition-colors duration-200;
-}
-
-.entry-io-dropzone:hover {
-  @apply border-win11-accent;
-}
-
+.entry-io-row, .import-counts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.entry-picker,.import-summary {display:grid;gap:7px;padding:14px;border:1px solid var(--win11-border);border-radius:8px;background:var(--win11-control-bg)}
+.entry-picker {position:relative;text-align:center;cursor:pointer;font-weight:600}
+.entry-picker small,.import-counts span {color:var(--win11-text-secondary);font-size:var(--type-caption);font-weight:400}
+.entry-picker:hover,.entry-picker:focus-within {border-color:var(--win11-accent)}
+.entry-picker input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.import-summary {margin:14px 0;gap:12px;overflow-wrap:anywhere;font-size:var(--type-body)}
+.import-counts {grid-template-columns:repeat(3,minmax(0,1fr))}
+.import-counts b {display:block;color:var(--win11-text);font-size:18px}
 .entry-io-export-row {
   @apply flex gap-3 flex-wrap;
 }
@@ -931,12 +794,13 @@ function parseAndImportCsv(content: string) {
 
 .view-toggle-btn {
   @apply w-8 h-8 rounded-md flex items-center justify-center;
-  @apply text-win11-icon hover:text-win11-text hover:bg-win11-surface;
+  @apply text-win11-text-secondary hover:text-win11-text hover:bg-win11-surface;
   @apply transition-all duration-200;
 }
 
 .view-toggle-btn.active {
-  @apply bg-win11-surface text-win11-accent;
+  @apply bg-win11-surface;
+  color: var(--config-accent);
 }
 
 .win11-button.is-active {
@@ -949,16 +813,16 @@ function parseAndImportCsv(content: string) {
 
 .win11-icon-btn {
   @apply w-8 h-8 rounded-md flex items-center justify-center;
-  @apply text-win11-icon hover:text-win11-text hover:bg-win11-surface-hover;
+  @apply text-win11-text-secondary hover:text-win11-text hover:bg-win11-surface-hover;
   @apply transition-all duration-200;
 }
 
 .win11-icon-btn.danger {
-  @apply text-win11-icon hover:text-red-500 hover:bg-red-500/10;
+  @apply text-win11-text-secondary hover:text-red-500 hover:bg-red-500/10;
 }
 
-:root.light .category-pill.cat-0 { @apply bg-yellow-100 text-yellow-800; }
-:root.light .category-pill.cat-1 { @apply bg-yellow-50 text-yellow-700; }
-:root.light .category-pill.cat-2 { @apply bg-gray-100 text-gray-600; }
-:root.light .category-pill.cat-3 { @apply bg-amber-100 text-amber-800; }
+:global(.light .category-pill.cat-3) { @apply bg-yellow-100 text-yellow-800; }
+:global(.light .category-pill.cat-2) { @apply bg-yellow-50 text-yellow-700; }
+:global(.light .category-pill.cat-1) { @apply bg-gray-100 text-gray-600; }
+:global(.light .category-pill.cat-0) { @apply bg-amber-100 text-amber-800; }
 </style>

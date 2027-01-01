@@ -3,7 +3,7 @@ param(
  [string]$Root='C:\ACC_Server',
  [ipaddress]$Listen='0.0.0.0',
  [ValidateRange(1,65535)][int]$Port=9843,
- [string[]]$RemoteAddress=@('LocalSubnet'),
+ [string[]]$RemoteAddress=@('Any'),
  [switch]$Uninstall,
  [switch]$ProvisionACC,
  [switch]$ResetDevices
@@ -73,6 +73,7 @@ if ($Uninstall) {
   Invoke-Checked "$homeDir\PitWallService.exe" @('uninstall')
  }
  Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+ Get-NetFirewallRule -Name "ACCPitWallAgent-Share-*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
  if ($ResetDevices) {Invoke-Checked "$homeDir\ACCPitWallAgent.exe" @("reset-devices",$data)}
  Write-Host "Agent removed. ACC service and files preserved."
  return
@@ -193,7 +194,7 @@ $global:PitWallStep='FIREWALL'
 try {
  # Keep an existing administrator-defined address restriction on retry.
  if (!(Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue)) {
-  New-NetFirewallRule -Name $rule -DisplayName 'Pit Wall Agent' -Direction Inbound -Protocol TCP -LocalPort $Port -Program "$homeDir\ACCPitWallAgent.exe" -RemoteAddress $RemoteAddress -Action Allow | Out-Null
+  New-NetFirewallRule -Name $rule -DisplayName 'Pit Wall Agent' -Direction Inbound -Protocol TCP -LocalPort $Port -Program "$data\runtime\ACCPitWallAgent.exe" -RemoteAddress $RemoteAddress -Action Allow | Out-Null
  }
 } catch {
  throw 'FIREWALL'

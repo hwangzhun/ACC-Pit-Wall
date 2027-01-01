@@ -227,7 +227,7 @@ export function defaultSettings(): Settings {
     dumpEntryList: 1,
     randomizeTrackWhenEmpty: 0,
     allowAutoDQ: 1,
-    ignorePrematureDisconnects: 0,
+    ignorePrematureDisconnects: 1,
     formationLapType: 3,
     configVersion: 1
   }
@@ -266,9 +266,9 @@ export function defaultEventRules(): EventRules {
   return {
     qualifyStandingType: 1,
     pitWindowLengthSec: -1,
-    driverStintTimeSec: 0,
+    driverStintTimeSec: -1,
     mandatoryPitstopCount: 0,
-    maxTotalDrivingTime: 0,
+    maxTotalDrivingTime: -1,
     maxDriversCount: 1,
     tyreSetCount: 50,
     isRefuellingAllowedInRace: true,

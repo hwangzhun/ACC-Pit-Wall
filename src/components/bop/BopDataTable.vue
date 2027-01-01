@@ -1,11 +1,11 @@
 <template>
   <div class="bop-data-table">
     <Win11Table
-      :data="entries"
+      :data="entries" :row-key="row=>entries.indexOf(row as BopEntry)"
       :columns="columns"
       :show-selection="true"
-      :show-footer="true"
-      height="100%"
+      :show-footer="false"
+      height="auto"
       :selected="selectedRows"
       @selection-change="handleSelectionChange"
       @row-click="handleRowClick"
@@ -28,7 +28,7 @@
             </template>
           </Win11Image>
           <div class="car-info">
-            <span class="car-name">{{ getCarName(row.carModel) }}</span>
+            <span class="car-name" :title="getCarName(row.carModel)">{{ getCarName(row.carModel) }}</span>
             <span class="car-class">{{ getCarClass(row.carModel) }}</span>
           </div>
         </div>
@@ -53,7 +53,7 @@
 
       <template #cell-restrictor="{ row }">
         <div class="restrictor-cell">
-          <span class="restrictor-value">{{ row.restrictor === 0 ? t('bop.noRestriction') : String(row.restrictor) }}</span>
+          <span class="restrictor-value">{{ row.restrictor === 0 ? t('bop.noRestriction') : String(row.restrictor)+'%' }}</span>
           <Win11Progress
             :percentage="clampAccBopRestrictor(row.restrictor) * 5"
             :stroke-width="6"
@@ -65,7 +65,8 @@
       <template #cell-actions="{ row }">
         <div class="action-buttons">
           <Win11Button
-            variant="primary"
+            variant="ghost"
+            :title="t('common.edit')"
             size="small"
             circle
             @click.stop="handleEdit(row as BopEntry)"
@@ -75,7 +76,9 @@
             </svg>
           </Win11Button>
           <Win11Button
-            variant="danger"
+            variant="ghost"
+            :title="t('common.delete')"
+            class="delete-action"
             size="small"
             circle
             @click.stop="handleDelete(row as BopEntry)"
@@ -87,20 +90,11 @@
         </div>
       </template>
     </Win11Table>
-
-    <div class="table-footer">
-      <span class="footer-info">
-        {{ entries.length }} {{ t('common.items') }}
-        <template v-if="selectedCount > 0">
-          , {{ t('common.selected').replace('{count}', selectedCount.toString()) }} {{ t('common.items') }}
-        </template>
-      </span>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import type { BopEntry } from '../../types/configuration'
 import { getCarImageUrl } from '../../data/mappings'
 import { clampAccBopRestrictor } from '../../utils/lfmBopService'
@@ -116,7 +110,6 @@ import {
 
 defineProps<{
   entries: BopEntry[]
-  selectedCount: number
 }>()
 
 const emit = defineEmits<{
@@ -127,13 +120,13 @@ const emit = defineEmits<{
 
 const selectedRows = ref<Record<string, any>[]>([])
 
-const columns = [
-  { key: 'carModel', label: t('form.carModel'), width: '34%' },
-  { key: 'track', label: t('form.track'), width: '20%' },
-  { key: 'ballastKg', label: t('form.ballastKg'), width: '18%', sortable: true },
-  { key: 'restrictor', label: t('bop.restrictor'), width: '18%', sortable: true },
-  { key: 'actions', label: t('common.operation'), width: '10%' }
-]
+const columns = computed(() => [
+  { key: 'carModel', label: t('form.carModel'), minWidth: '215px' },
+  { key: 'track', label: t('form.track'), minWidth: '135px' },
+  { key: 'ballastKg', label: t('form.ballastKg'), width: '135px', sortable: true },
+  { key: 'restrictor', label: t('bop.restrictor'), width: '135px', sortable: true },
+  { key: 'actions', label: t('common.operation'), width: '96px' }
+])
 
 function handleSelectionChange(rows: Record<string, any>[]) {
   selectedRows.value = rows
@@ -187,62 +180,10 @@ defineExpose({ clearSelection: () => { selectedRows.value = [] } })
 </script>
 
 <style scoped>
-.bop-data-table {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: var(--win11-surface);
+.bop-data-table :deep(.win11-table) {
+  max-height: max(280px, calc(100vh - 432px));
 }
-
-.bop-data-table :deep(.win11-table-row .win11-table-cell) {
-  display: flex;
-  align-items: center;
-}
-
-.bop-data-table :deep(.win11-table-row .win11-table-cell:nth-child(3)),
-.bop-data-table :deep(.win11-table-row .win11-table-cell:nth-child(4)),
-.bop-data-table :deep(.win11-table-row .win11-table-cell:nth-child(5)),
-.bop-data-table :deep(.win11-table-row .win11-table-cell:nth-child(6)) {
-  justify-content: center;
-}
-
-.table-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--win11-border);
-  flex-shrink: 0;
-}
-
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.selection-info {
-  font-size: var(--type-body);
-  color: var(--win11-accent);
-}
-
-.toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.table-footer {
-  padding: 12px 16px;
-  border-top: 1px solid var(--win11-border);
-  background: var(--win11-control-bg);
-  flex-shrink: 0;
-}
-
-.footer-info {
-  font-size: var(--type-body);
-  color: var(--win11-text-secondary);
-}
+.delete-action:hover { color: rgb(var(--win11-error-text-rgb)); }
 
 .car-cell {
   display: flex;

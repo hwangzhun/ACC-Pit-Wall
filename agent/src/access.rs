@@ -9,8 +9,8 @@ impl Device {
         match path {
             "status" | "results" | "resolve" => true,
             p if p.starts_with("results/") || p.starts_with("jobs/") => true,
-            "devices" | "devices/change" | "audit" => self.role == "owner",
-            "packages" | "packages/offset" | "packages/chunk" => self.role == "owner",
+            "invites" | "devices" | "devices/change" | "audit" => self.role == "owner",
+            "agent/update" | "packages" | "packages/offset" | "packages/chunk" => self.role == "owner",
             "config" | "logs" | "server/start" | "server/stop" | "server/restart"
             | "server/restore" | "server/discard" => matches!(&*self.role, "owner" | "admin"),
             _ => false,
@@ -43,8 +43,16 @@ impl App {
         if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? == 2 {
             tx.execute_batch("ALTER TABLE jobs ADD COLUMN revision TEXT; PRAGMA user_version=3;")?;
         }
+        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? == 3 {
+            tx.execute_batch("ALTER TABLE devices ADD COLUMN invite TEXT;
+              ALTER TABLE devices ADD COLUMN name TEXT;
+              CREATE TABLE invites(id TEXT PRIMARY KEY,name TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('viewer','admin')),
+                nonce TEXT NOT NULL,digest TEXT UNIQUE,expires INTEGER,quota INTEGER,uses INTEGER NOT NULL DEFAULT 0,
+                paused INTEGER NOT NULL DEFAULT 0,created INTEGER DEFAULT(unixepoch()),last_used INTEGER);
+              PRAGMA user_version=4;")?;
+        }
         ensure!(
-            tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? == 3,
+            tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? == 4,
             "unsupported database version"
         );
         tx.commit()?;
@@ -72,10 +80,10 @@ impl App {
     }
     pub fn devices(&self) -> Result<Value> {
         let db = self.db()?;
-        let mut q = db.prepare("SELECT id,role FROM devices ORDER BY rowid")?;
+        let mut q = db.prepare("SELECT d.id,d.role,d.name,i.name,d.invite FROM devices d LEFT JOIN invites i ON i.id=d.invite ORDER BY d.rowid")?;
         let list = q
             .query_map([], |r| {
-                Ok(json!({"id":r.get::<_,String>(0)?,"role":r.get::<_,String>(1)?}))
+                Ok(json!({"id":r.get::<_,String>(0)?,"role":r.get::<_,String>(1)?,"name":r.get::<_,Option<String>>(2)?,"inviteName":r.get::<_,Option<String>>(3)?,"inviteId":r.get::<_,Option<String>>(4)?}))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(json!(list))
@@ -182,6 +190,13 @@ impl App {
     pub fn dispatch(&self, m: Method, path: &str, h: &HeaderMap, body: &[u8]) -> Result<Value> {
         let actor = self.device(h)?;
         ensure!(actor.allow(path), "forbidden");
+        if path == "invites" {
+            return match m {
+                Method::GET => self.invites(),
+                Method::POST => self.manage_invite(&actor.id, &serde_json::from_slice(body)?),
+                _ => anyhow::bail!("invalid method"),
+            };
+        }
         // A service restart can hold the filesystem lock for a minute. Device
         // changes instead revalidate ownership inside an immediate SQLite transaction.
         let device_change = m == Method::POST && path == "devices/change";
@@ -192,6 +207,7 @@ impl App {
         } else {
             None
         };
+        if m != Method::GET { ensure!(!update::pending(), "busy"); }
         if m == Method::GET {
             match path {
                 "status" => {
@@ -268,7 +284,7 @@ fn owner_can_revoke_during_service_control() -> Result<()> {
     };
     for role in ["owner", "viewer"] {
         app.db()?.execute(
-            "INSERT INTO devices VALUES (?1,?2,?1)",
+            "INSERT INTO devices(id,token,role) VALUES (?1,?2,?1)",
             params![role, hash(role.as_bytes())],
         )?;
     }

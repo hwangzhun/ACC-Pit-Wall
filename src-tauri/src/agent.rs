@@ -53,7 +53,12 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 #[tauri::command]
-pub async fn agent_pair(host: String, port: u16, bundle: String) -> Result<Value, String> {
+pub async fn agent_pair(
+    host: String,
+    port: u16,
+    bundle: String,
+    device_name: Option<String>,
+) -> Result<Value, String> {
     let (cert, code) = bundle
         .trim()
         .split_once('.')
@@ -61,7 +66,10 @@ pub async fn agent_pair(host: String, port: u16, bundle: String) -> Result<Value
     let c = Client::new(&host, port, cert, String::new())
         .await
         .map_err(err)?;
-    let v = c.pair(code).await.map_err(err)?;
+    let v = c
+        .pair_named(code, device_name.as_deref().unwrap_or_default())
+        .await
+        .map_err(err)?;
     let id = v["id"].as_str().ok_or("Missing device ID")?;
     let token = v["token"].as_str().ok_or("Missing token")?;
     credential(
@@ -121,6 +129,10 @@ async fn perform(
     .await
     .map_err(err)?;
     match op.as_str() {
+        "upgrade" | "migrate" => {
+            let ssh = (op == "migrate").then_some((profile.host, profile.port));
+            crate::bootstrap::upgrade::execute(client, input, events, ssh).await
+        }
         "watch" => client
             .watch(|v| {
                 events
@@ -142,7 +154,11 @@ async fn perform(
             .submit("resolve", "resolve", &input)
             .await
             .map_err(err),
-        "devices" | "audit" => client.get(&op).await.map_err(err),
+        "invite" => client
+            .submit("invites", "invite", &input)
+            .await
+            .map_err(err),
+        "invites" | "devices" | "audit" => client.get(&op).await.map_err(err),
         "change" => client
             .submit("devices/change", "device", &input)
             .await

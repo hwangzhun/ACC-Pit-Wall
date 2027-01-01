@@ -1,0 +1,5 @@
+/delivery/
+/dist/
+
+.env*
+!.env.example

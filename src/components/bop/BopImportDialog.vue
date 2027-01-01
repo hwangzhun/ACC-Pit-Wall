@@ -61,7 +61,7 @@
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
-        <span>{{ loadingMessage }}</span>
+        <span>{{ loadingMessage && t(loadingMessage) }}</span>
       </div>
 
       <Win11Alert
@@ -73,15 +73,20 @@
         class="error-alert"
       >
         <template #title>{{ t('common.error') }}</template>
-        {{ errorMessage }}
+        {{ t(errorMessage) }}
       </Win11Alert>
 
+      <p v-if="skipped && !isLoading" class="config-caption">{{ tr('源数据中已跳过的无效记录', 'Invalid source rows skipped') }} · {{ skipped }}</p>
       <div v-if="previewData && !isLoading" class="import-preview">
         <h5>{{ t('bop.importPreview') }}</h5>
         <div class="preview-stats">
           <div class="stat-row">
             <span class="stat-label">{{ t('bop.entryCount') }}:</span>
             <span class="stat-value">{{ previewData.entryCount }}</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">{{ tr('新增 / 覆盖', 'New / Replace') }}</span>
+            <span class="stat-value">{{ previewData.entryCount - previewData.matches }} / {{ previewData.matches }}</span>
           </div>
           <div class="stat-row">
             <span class="stat-label">{{ t('form.track') }}:</span>
@@ -116,7 +121,7 @@ import { TRACKS } from '../../types/defaults'
 import type { BopEntry } from '../../types/configuration'
 import type { CarClass } from '../../utils/lfmBopService'
 import {
-  carClassRanges,
+
   getCarIdByLfmName,
   normalizeTrackName
 } from '../../utils/lfmBopService'
@@ -127,7 +132,8 @@ import {
   refreshLfmBopCache,
   transformServerBopToEntries
 } from '../../services/lfmApi'
-import { t } from '../../i18n'
+import { t,tr } from '../../i18n'
+import { getCarClass } from './utils'
 
 interface CacheStatus {
   exists: boolean
@@ -138,6 +144,7 @@ interface CacheStatus {
 const props = defineProps<{
   modelValue: boolean
   currentTrack?: string
+  existing: BopEntry[]
 }>()
 
 const emit = defineEmits<{
@@ -158,6 +165,7 @@ const importForm = ref({
 })
 
 const cacheStatus = ref<CacheStatus | null>(null)
+const skipped = ref(0)
 const fullEntries = ref<BopEntry[]>([])
 const isLoading = ref(false)
 const isRefreshing = ref(false)
@@ -175,12 +183,14 @@ const trackOptions = computed(() =>
   }))
 )
 
-const carClassOptions = [
+const carClassOptions = computed(()=>[
   { value: 'all', label: t('bop.allClasses') },
   { value: 'GT3', label: 'GT3' },
   { value: 'GT4', label: 'GT4' },
-  { value: 'GT2', label: 'GT2' }
-]
+  { value: 'GT2', label: 'GT2' },
+  { value: 'GTC', label: 'GTC' },
+  { value: 'TCX', label: 'TCX' }
+])
 
 const formatTrackName = (track: string) => {
   return useTrackName(track).value
@@ -198,7 +208,10 @@ const previewData = computed(() => {
     importForm.value.carClass === 'all'
       ? t('bop.allClasses')
       : importForm.value.carClass
+  const existing = new Set(props.existing.map(e => e.track + ':' + e.carModel))
+  const matches = filtered.filter(e => existing.has(e.track + ':' + e.carModel)).length
   return {
+    matches,
     entryCount: filtered.length,
     track: trackLabel,
     carClass: classLabel
@@ -216,15 +229,14 @@ function filterEntries(
       return false
     }
     if (carClass === 'all') return true
-    const r = carClassRanges[carClass]
-    return e.carModel >= r.min && e.carModel <= r.max
+    return getCarClass(e.carModel)===carClass
   })
 }
 
 function formatCacheDate(timestamp: number): string {
   if (!timestamp) return t('bop.unknown')
   const ms = timestamp > 1e12 ? timestamp : timestamp * 1000
-  return new Date(ms).toLocaleDateString()
+  return new Date(ms).toLocaleDateString(tr('zh-CN','en-US'))
 }
 
 async function loadCacheStatus() {
@@ -245,12 +257,14 @@ async function loadCacheStatus() {
 }
 
 async function loadFullBopEntries() {
+  skipped.value = 0
   isLoading.value = true
-  loadingMessage.value = t('bop.fetchingData')
+  loadingMessage.value = 'bop.fetchingData'
   errorMessage.value = ''
   fullEntries.value = []
   try {
     const res = await fetchAllLfmBop(false)
+    skipped.value = res.skipped
     if (res.success && Array.isArray(res.data) && res.data.length > 0) {
       fullEntries.value = transformServerBopToEntries(
         res.data,
@@ -264,10 +278,10 @@ async function loadFullBopEntries() {
     await loadCacheStatus()
     
     if (fullEntries.value.length === 0) {
-      errorMessage.value = t('bop.fetchFailed')
+      errorMessage.value = 'bop.fetchFailed'
     }
-  } catch (e) {
-    errorMessage.value = e instanceof Error ? e.message : t('bop.fetchFailed')
+  } catch {
+    errorMessage.value = 'bop.fetchFailed'
   } finally {
     isLoading.value = false
     loadingMessage.value = ''
@@ -276,16 +290,15 @@ async function loadFullBopEntries() {
 
 async function handleRefreshCache() {
   isRefreshing.value = true
-  loadingMessage.value = t('bop.refreshingCache')
+  loadingMessage.value = 'bop.refreshingCache'
   errorMessage.value = ''
   try {
     await refreshLfmBopCache()
     await loadCacheStatus()
     await loadFullBopEntries()
-    notify.success(t('bop.cacheRefreshed'))
-  } catch (error) {
-    errorMessage.value =
-      error instanceof Error ? error.message : t('bop.cacheRefreshFailed')
+    if (!errorMessage.value) notify.success(t('bop.cacheRefreshed'))
+  } catch {
+    errorMessage.value = 'bop.cacheRefreshFailed'
   } finally {
     isRefreshing.value = false
     loadingMessage.value = ''
@@ -305,15 +318,14 @@ async function handleConfirmImport() {
       importForm.value.carClass
     )
     if (filtered.length === 0) {
-      errorMessage.value = t('common.noData')
+      errorMessage.value = 'common.noData'
       return
     }
     emit('import-entries', filtered)
     dialogVisible.value = false
     resetForm()
-  } catch (error) {
-    errorMessage.value =
-      error instanceof Error ? error.message : t('bop.fetchFailed')
+  } catch {
+    errorMessage.value = 'bop.fetchFailed'
   } finally {
     isImporting.value = false
   }

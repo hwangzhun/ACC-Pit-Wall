@@ -1,261 +1,143 @@
 <template>
-  <div class="event-form">
-    <Win11Card>
-      <template #title>
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-md bg-win11-accent/10 flex items-center justify-center">
-            <svg class="w-5 h-5 text-win11-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-base font-semibold text-win11-text m-0">{{ t('form.trackAndWeather') }}</h3>
-            <p class="text-xs text-win11-text-secondary m-0">{{ t('eventPage.weatherSubtitle') }}</p>
-          </div>
+  <div class="event-form config-stack">
+    <ConfigSection icon="cloud" :title="t('form.trackAndWeather')">
+      <template #aside><span class="config-status">{{ weatherLabel }} · {{ event.ambientTemp }} °C</span></template>
+      <div class="config-fields">
+        <div class="config-field">
+          <label>{{ t('form.track') }}</label>
+          <Win11Select v-model="event.track" :options="trackOptions" />
+        </div>
+        <div class="config-field">
+          <label for="ambientTemp">{{ t('form.ambientTemp') }}</label>
+          <Win11Input v-model.number="event.ambientTemp" id="ambientTemp" type="number" />
+        </div>
+      </div>
+      <div class="config-fields three weather-controls">
+        <Win11Slider v-model="event.cloudLevel" :label="t('form.cloudLevel')" :max="1" :step="0.1" />
+        <Win11Slider v-model="event.rain" :label="t('form.rain')" :max="1" :step="0.1" />
+        <Win11Slider v-model="event.weatherRandomness" :disabled="!!event.isFixedConditionQualification" :label="t('form.weatherRandomness')" :max="7" />
+      </div>
+      <div class="config-switches">
+        <ConfigToggle
+          :model-value="event.isFixedConditionQualification" @update:model-value="setFixed"
+          :label="t('form.isFixedConditionQualification')"
+          :description="t('eventPage.fixedQualificationDescription')"
+        />
+        <ConfigToggle
+          v-model="event.simracerWeatherConditions"
+          :label="t('form.simracerWeatherConditions')"
+          :description="t('eventPage.simracerDescription')"
+        />
+      </div>
+    </ConfigSection>
+
+    <ConfigSection icon="clock" :title="t('form.timeSettings')">
+      <div class="config-fields four">
+        <div class="config-field">
+          <label for="preRaceWaitingTimeSeconds">{{ t('form.preRaceWaitingTimeSeconds') }}</label>
+          <Win11Input v-model.number="event.preRaceWaitingTimeSeconds" id="preRaceWaitingTimeSeconds" :min="30" type="number" />
+        </div>
+        <div class="config-field">
+          <label for="postQualySeconds">{{ t('form.postQualySeconds') }}</label>
+          <Win11Input v-model.number="event.postQualySeconds" id="postQualySeconds" :min="0" type="number" />
+        </div>
+        <div class="config-field">
+          <label for="postRaceSeconds">{{ t('form.postRaceSeconds') }}</label>
+          <Win11Input v-model.number="event.postRaceSeconds" id="postRaceSeconds" :min="0" type="number" />
+        </div>
+        <div class="config-field">
+          <label for="sessionOverTimeSeconds">{{ t('form.sessionOverTimeSeconds') }}</label>
+          <Win11Input v-model.number="event.sessionOverTimeSeconds" id="sessionOverTimeSeconds" type="number" strict-number :min="0" :error="Number.isInteger(event.sessionOverTimeSeconds) && event.sessionOverTimeSeconds >= 0 ? '' : t('eventRulesPage.overtimeError')" />
+        </div>
+      </div>
+      <div class="config-actions mt-3">
+        <label for="lapHint" class="config-caption">{{tr('预计单圈（秒，可选）','Expected lap (s, optional)')}}</label>
+        <div style="width:96px"><Win11Input id="lapHint" type="number" v-model.number="lap" /></div>
+        <button v-if="lap && lap>0" class="underline" @click="event.sessionOverTimeSeconds=Math.ceil(lap*107/100)">{{tr('采用建议延长时间','Apply suggested overtime')}} · {{ Math.ceil(lap*107/100) }} s</button>
+        <span class="config-caption" v-else>{{tr('建议延长时间为圈速的 107%','Suggested overtime is 107% of lap time')}}</span>
+      </div>
+    </ConfigSection>
+
+    <ConfigSection icon="flag"  :title="t('form.sessions')">
+      <template #aside>
+        <div class="config-actions">
+          <span class="config-caption">{{ sessionSummary }}</span>
+          <Win11Button @click="addSession">+ {{ t('eventPage.addSession') }}</Win11Button>
         </div>
       </template>
-
-      <div class="space-y-6">
-        <div class="event-summary summary-cards">
-          <div><span>{{ t('form.track') }}</span><strong>{{ selectedTrackLabel }}</strong></div>
-          <div><span>{{ t('form.ambientTemp') }}</span><strong>{{ event.ambientTemp }}°C</strong></div>
-          <div><span>{{ t('eventPage.conditionsGroup') }}</span><strong>{{ weatherLabel }}</strong></div>
-          <div><span>{{ t('form.sessions') }}</span><strong>{{ event.sessions.length }}</strong></div>
-          <div><span>{{ t('form.sessionDurationMinutes') }}</span><strong>{{ totalSessionMinutes }} min</strong></div>
-        </div>
-        <div class="win11-form-grid cols-2">
-          <div class="win11-form-field">
-            <label class="win11-form-label">{{ t('form.track') }}</label>
-            <Win11Select
-              v-model="event.track"
-              :options="trackOptions"
-            />
+      <div v-for="(session, index) in event.sessions" :key="index" class="session-row">
+        <span class="session-index">{{ String(index + 1).padStart(2, '0') }}</span>
+        <div class="config-fields session-fields">
+          <div class="config-field">
+            <label>{{ t('form.sessionType') }}</label>
+            <Win11Select v-model="session.sessionType" :options="sessionTypeOptions" />
           </div>
-
-          <div class="win11-form-field">
-            <label class="win11-form-label">{{ t('form.ambientTemp') }} °C</label>
-            <Win11Input
-              v-model.number="event.ambientTemp"
-              type="number"
-            />
+          <div class="config-field">
+            <label>{{ t('form.dayOfWeekend') }}</label>
+            <Win11Select v-model="session.dayOfWeekend" :options="dayOfWeekendOptions" />
+          </div>
+          <div class="config-field">
+            <label>{{ t('form.timeOfDay') }}</label>
+            <Win11Select v-model="session.hourOfDay" :options="hourOptions" />
+          </div>
+          <div class="config-field">
+            <label :for="'duration-' + index">{{ t('form.sessionDurationMinutes') }}</label>
+            <Win11Input v-model.number="session.sessionDurationMinutes" :id="'duration-' + index" type="number" strict-number :min="1" :error="Number.isInteger(session.sessionDurationMinutes) && session.sessionDurationMinutes > 0 ? '' : t('eventRulesPage.durationError')" />
+          </div>
+          <div class="config-field">
+            <label :for="'multiplier-' + index">{{ t('form.timeMultiplier') }}</label>
+            <Win11Input v-model.number="session.timeMultiplier" :id="'multiplier-' + index" :min="0" :max="24" type="number" />
           </div>
         </div>
-
-        <div class="space-y-4">
-          <div class="win11-form-field">
-            <Win11Slider
-              v-model="event.cloudLevel"
-              :label="t('form.cloudLevel')"
-              :min="0"
-              :max="1"
-              :step="0.1"
-            />
-          </div>
-
-          <div class="win11-form-field">
-            <Win11Slider
-              v-model="event.rain"
-              :label="t('form.rain')"
-              :min="0"
-              :max="1"
-              :step="0.1"
-            />
-          </div>
-
-          <div class="win11-form-field">
-            <Win11Slider
-              v-model="event.weatherRandomness"
-              :label="t('form.weatherRandomness')"
-              :min="0"
-              :max="7"
-              :step="1"
-            />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="win11-toggle-row">
-            <div class="win11-toggle-info">
-              <span class="win11-toggle-label">{{ t('form.isFixedConditionQualification') }}</span>
-              <span class="win11-toggle-desc">{{ t('eventPage.fixedQualificationDescription') }}</span>
-            </div>
-            <Win11Toggle
-              :model-value="event.isFixedConditionQualification === 1"
-              @update:model-value="event.isFixedConditionQualification = toFlag($event)"
-            />
-          </div>
-
-          <div class="win11-toggle-row">
-            <div class="win11-toggle-info">
-              <span class="win11-toggle-label">{{ t('form.simracerWeatherConditions') }}</span>
-              <span class="win11-toggle-desc">{{ t('eventPage.simracerDescription') }}</span>
-            </div>
-            <Win11Toggle
-              :model-value="event.simracerWeatherConditions === 1"
-              @update:model-value="event.simracerWeatherConditions = toFlag($event)"
-            />
-          </div>
-        </div>
+        <button class="win11-button-icon" :title="t('common.delete')" @click="removeSession(index)">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
+          </svg>
+        </button>
       </div>
-    </Win11Card>
-
-    <Win11Card>
-      <template #title>
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-md bg-win11-accent/10 flex items-center justify-center">
-            <svg class="w-5 h-5 text-win11-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-base font-semibold text-win11-text m-0">{{ t('form.timeSettings') }}</h3>
-            <p class="text-xs text-win11-text-secondary m-0">{{ t('eventPage.timingSubtitle') }}</p>
-          </div>
-        </div>
-      </template>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="win11-form-field">
-          <label class="win11-form-label">{{ t('form.preRaceWaitingTimeSeconds') }}</label>
-          <Win11Input
-            v-model.number="event.preRaceWaitingTimeSeconds"
-            type="number"
-          />
-        </div>
-
-        <div class="win11-form-field">
-          <label class="win11-form-label">{{ t('form.postQualySeconds') }}</label>
-          <Win11Input
-            v-model.number="event.postQualySeconds"
-            type="number"
-          />
-        </div>
-
-        <div class="win11-form-field">
-          <label class="win11-form-label">{{ t('form.postRaceSeconds') }}</label>
-          <Win11Input
-            v-model.number="event.postRaceSeconds"
-            type="number"
-          />
-        </div>
-
-        <div class="win11-form-field">
-          <label class="win11-form-label">{{ t('form.sessionOverTimeSeconds') }}</label>
-          <Win11Input
-            v-model.number="event.sessionOverTimeSeconds"
-            type="number"
-          />
-        </div>
-      </div>
-    </Win11Card>
-
-    <Win11Card>
-      <template #title>
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-md bg-win11-accent/10 flex items-center justify-center">
-              <svg class="w-5 h-5 text-win11-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-            </div>
-            <div>
-              <h3 class="text-base font-semibold text-win11-text m-0">{{ t('form.sessions') }}</h3>
-              <p class="text-xs text-win11-text-secondary m-0">{{ sessionSummary }}</p>
-            </div>
-          </div>
-          <Win11Button @click="addSession" variant="primary">
-            + {{ t('eventPage.addSession') }}
-          </Win11Button>
-        </div>
-      </template>
-
-      <div v-if="event.sessions.length" class="space-y-4">
-        <div v-for="(session, index) in event.sessions" :key="index"
-             class="win11-session-card">
-          <div class="flex items-center justify-between mb-4">
-            <div class="flex items-center gap-3">
-              <div class="w-8 h-8 rounded-md bg-win11-accent flex items-center justify-center text-white font-semibold text-sm">
-                {{ index + 1 }}
-              </div>
-              <h4 class="text-base font-semibold text-win11-text">{{ sessionCardTitle(session.sessionType, index) }}</h4>
-            </div>
-            <button @click="removeSession(index)" class="win11-button-icon text-red-500 hover:text-red-400">
-              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <div class="win11-form-field">
-              <label class="win11-form-label">{{ t('form.sessionType') }}</label>
-              <Win11Select
-                v-model="session.sessionType"
-                :options="sessionTypeOptions"
-              />
-            </div>
-
-            <div class="win11-form-field">
-              <label class="win11-form-label">{{ t('form.dayOfWeekend') }}</label>
-              <Win11Select
-                v-model="session.dayOfWeekend"
-                :options="dayOfWeekendOptions"
-              />
-            </div>
-
-            <div class="win11-form-field">
-              <label class="win11-form-label">{{ t('form.timeOfDay') }}</label>
-              <Win11Select
-                v-model="session.hourOfDay"
-                :options="hourOptions"
-              />
-            </div>
-
-            <div class="win11-form-field">
-              <label class="win11-form-label">{{ t('form.sessionDurationMinutes') }}</label>
-              <Win11Input
-                v-model.number="session.sessionDurationMinutes"
-                type="number"
-              />
-            </div>
-
-            <div class="win11-form-field">
-              <label class="win11-form-label">{{ t('form.timeMultiplier') }}</label>
-              <Win11Input
-                v-model.number="session.timeMultiplier"
-                type="number"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div v-else class="event-empty-state">
-        <strong>{{ t('eventPage.noSessions') }}</strong>
-        <p>{{ t('eventPage.noSessionsDescription') }}</p>
-        <Win11Button variant="primary" @click="addSession">+ {{ t('eventPage.addFirstSession') }}</Win11Button>
-      </div>
-    </Win11Card>
+      <p v-if="!event.sessions.some(s => s.sessionType === 'P' || s.sessionType === 'Q')"
+        :class="event.sessions.length ? 'win11-error' : 'config-caption'">{{ t('eventRulesPage.needPractice') }}</p>
+      <details class="mt-4">
+        <summary class="cursor-pointer">{{tr('成绩文件附加信息（可选）','Optional result metadata')}}</summary>
+        <Win11Input class="mt-3" v-model="event.metaData" placeholder="metaData" />
+      </details>
+    </ConfigSection>
   </div>
 </template>
 
+<script lang="ts">
+const weatherHistory=new WeakMap<import('../types/configuration').Event,number>()
+</script>
 <script setup lang="ts">
+import ConfigSection from './ConfigSection.vue'
+import ConfigToggle from './ConfigToggle.vue'
 import { computed } from 'vue'
 import type { Event as EventType } from '../types/configuration'
 import { getTrackOptions } from '../i18n/mappings'
-import { t } from '../i18n'
-import { Win11Card, Win11Input, Win11Select, Win11Toggle, Win11Slider, Win11Button } from './win11'
+import { t, tr } from '../i18n'
+import { ref,watch } from 'vue'
+import { Win11Input, Win11Select, Win11Slider, Win11Button } from './win11'
 
 const props = defineProps<{
   event: EventType
 }>()
 
+
+const lap=ref<number>()
+watch(()=>props.event.track,()=>{lap.value=undefined})
+function setFixed(on:number){
+  const e=props.event
+  if(on) {weatherHistory.set(e,e.weatherRandomness);e.weatherRandomness=0}
+  else e.weatherRandomness=weatherHistory.get(e)??e.weatherRandomness
+  e.isFixedConditionQualification=on
+}
 const trackOptions = computed(() => getTrackOptions())
-const selectedTrackLabel = computed(() => trackOptions.value.find(option => option.value === props.event.track)?.label || props.event.track)
 const totalSessionMinutes = computed(() => props.event.sessions.reduce((sum, session) => sum + Math.max(0, Number(session.sessionDurationMinutes) || 0), 0))
 const sessionSummary = computed(() => props.event.sessions.length
-  ? t('eventPage.sessionSummary').replace('{count}', String(props.event.sessions.length)).replace('{minutes}', String(totalSessionMinutes.value))
+  ? t('eventPage.sessionSummary').replace('{count}', String(props.event.sessions.length)).replace('{minutes}', String(totalSessionMinutes.value)).replace(/^1 sessions/,'1 session').replace(' 1 total minutes',' 1 minute')
   : t('eventPage.sessionsSubtitle'))
 const weatherLabel = computed(() => {
+  if (props.event.weatherRandomness) return tr('动态天气 · 基准','Dynamic · baseline')
   if (props.event.rain >= 0.7) return t('weather.heavyRain')
   if (props.event.rain >= 0.35) return t('weather.mediumRain')
   if (props.event.rain > 0) return t('weather.lightRain')
@@ -284,29 +166,6 @@ const hourOptions = computed(() =>
   }))
 )
 
-function toFlag(value: boolean | number): number { return value === true || value === 1 ? 1 : 0 }
-
-function getSessionTypeName(type: string): string {
-  switch (type) {
-    case 'P':
-      return t('sessionTypes.practice')
-    case 'Q':
-      return t('sessionTypes.qualify')
-    case 'R':
-      return t('sessionTypes.race')
-    default:
-      return type
-  }
-}
-
-function nthSessionLabel(index: number): string {
-  return t('form.nthSession').replace('{n}', String(index + 1))
-}
-
-function sessionCardTitle(sessionType: string, index: number): string {
-  return `${getSessionTypeName(sessionType)} - ${nthSessionLabel(index)}`
-}
-
 function addSession() {
   props.event.sessions.push({
     dayOfWeekend: 2,
@@ -323,43 +182,29 @@ function removeSession(index: number) {
 </script>
 
 <style scoped>
-.event-summary{display:flex;flex-wrap:wrap;gap:7px}
-.event-summary span{font-size: var(--type-caption);font-weight: var(--weight-emphasis);color:var(--win11-text)}
-.event-summary span+span:before{content:'·';margin-right:7px;color:var(--win11-text-secondary)}
-.weather-panel{padding:14px;border:1px solid var(--win11-border);border-radius:10px;background:var(--win11-surface)}
-.weather-panel-heading{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
-.weather-panel-heading h4{margin:0 0 3px;font-size: var(--type-body);color:var(--win11-text)}
-.weather-panel-heading p{margin:0;font-size: var(--type-caption);color:var(--win11-text-secondary)}
-.weather-panel-heading>span{padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--win11-accent) 12%,transparent);color:var(--win11-accent);font-size: var(--type-caption);font-weight: var(--weight-emphasis)}
-.event-empty-state{padding:28px;text-align:center;border:1px dashed var(--win11-border);border-radius:10px;color:var(--win11-text)}
-.event-empty-state p{margin:5px 0 14px;font-size: var(--type-caption);color:var(--win11-text-secondary)}
-.win11-form-field {
-  @apply flex flex-col gap-2;
+.weather-controls { column-gap: 32px; }
+.session-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: end;
+  border-top: 1px solid var(--win11-border);
+  padding: 14px 0;
 }
-
-.win11-toggle-row {
-  @apply flex items-center justify-between py-3;
-  @apply border-b border-win11-border;
+.session-index {
+  color: var(--config-accent);
+  font: 600 14px/40px monospace;
 }
-
-.win11-toggle-row:last-child {
-  @apply border-b-0;
+.session-fields {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
 }
-
-.win11-toggle-info {
-  @apply flex flex-col gap-1;
+.win11-button-icon:hover { color: rgb(var(--win11-error-text-rgb)); }
+@container (max-width: 870px) {
+  .session-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .session-row { align-items: start; }
 }
-
-.win11-toggle-label {
-  @apply text-sm text-win11-text;
-}
-
-.win11-toggle-desc {
-  @apply text-xs text-win11-text-secondary;
-}
-
-.win11-session-card {
-  @apply p-6 rounded-lg;
-  @apply bg-win11-control-bg border border-win11-border;
+@container (max-width: 520px) {
+  .session-fields { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

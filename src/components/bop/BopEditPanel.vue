@@ -1,9 +1,5 @@
 <template>
   <div class="bop-edit-panel">
-    <div class="panel-header">
-      <h4>{{ t('title.editBop') }}</h4>
-    </div>
-
     <div class="panel-content">
       <div class="car-preview-card">
         <div class="car-preview-layout">
@@ -45,6 +41,9 @@
       </div>
 
       <div class="edit-form">
+        <p class="config-caption" v-for="(team,index) in teams.filter(e=>e.forcedCarModel===formData.carModel)" :key="index">
+          {{team.teamName || '#'+team.raceNumber}} · {{tr('合计','Total')}} {{combinedBop(team,formData)}}
+        </p>
         <div class="win11-form-field">
           <label class="win11-form-label">{{ t('form.track') }}</label>
           <Win11Select
@@ -73,8 +72,7 @@
             <div class="label-right">
               <Win11InputNumber
                 v-model="formData.ballastKg"
-                :min="-40"
-                :max="40"
+
               />
               <Win11Tag
                 :type="formData.ballastKg > 0 ? 'danger' : formData.ballastKg < 0 ? 'success' : 'info'"
@@ -86,8 +84,10 @@
           </div>
           <Win11Slider
             v-model="formData.ballastKg"
-            :min="-40"
-            :max="40"
+            :label="t('form.ballastKg')"
+            :show-value="false"
+            :min="Math.min(-40,formData.ballastKg)"
+            :max="Math.max(40,formData.ballastKg)"
             :color="getBallastColor(formData.ballastKg)"
           />
         </div>
@@ -98,22 +98,23 @@
             <div class="label-right">
               <Win11InputNumber
                 v-model="formData.restrictor"
-                :min="0"
-                :max="20"
+
               />
               <Win11Tag :type="restrictorDisplay === 0 ? 'success' : 'warning'" size="small">
                 {{
                   restrictorDisplay === 0
                     ? t('bop.noRestriction')
-                    : t('bop.restricted').replace('{value}', String(restrictorDisplay))
+                    : t('bop.restricted').replace('{value}', String(restrictorDisplay)+'%')
                 }}
               </Win11Tag>
             </div>
           </div>
           <Win11Slider
             v-model="formData.restrictor"
-            :min="0"
-            :max="20"
+            :label="t('bop.restrictor')"
+            :show-value="false"
+            :min="Math.min(0,formData.restrictor)"
+            :max="Math.max(20,formData.restrictor)"
             :color="getRestrictorColor(restrictorDisplay)"
           />
         </div>
@@ -141,7 +142,9 @@
 import { reactive, watch, computed, ref } from 'vue'
 import type { BopEntry } from '../../types/configuration'
 import { carModels, getCarImageUrl } from '../../data/mappings'
-import { clampAccBopRestrictor } from '../../utils/lfmBopService'
+import { combinedBop } from '../../utils/configCheck'
+import type { Entry } from '../../types/configuration'
+import { tr } from '../../i18n'
 import { TRACKS } from '../../types/defaults'
 import { useTrackName, getCarLocalizedName } from '../../i18n/mappings'
 import { getCarClass } from './utils'
@@ -155,6 +158,7 @@ import {
 } from '../win11'
 
 const props = defineProps<{
+  teams:Entry[]
   entry: BopEntry
 }>()
 
@@ -170,7 +174,7 @@ const formData = reactive<BopEntry>({
   restrictor: 0
 })
 
-const restrictorDisplay = computed(() => clampAccBopRestrictor(formData.restrictor))
+const restrictorDisplay = computed(() => formData.restrictor)
 
 const carPreviewError = ref(false)
 const carPreviewSrc = computed(() => getCarImageUrl(formData.carModel) || '')
@@ -203,7 +207,7 @@ function applyEntryToForm(entry: BopEntry) {
   formData.track = entry.track ?? 'monza'
   formData.carModel = Number(entry.carModel ?? 0)
   formData.ballastKg = Number(entry.ballastKg ?? 0)
-  formData.restrictor = clampAccBopRestrictor(entry.restrictor ?? 0)
+  formData.restrictor = Number(entry.restrictor ?? 0)
 }
 
 watch(() => props.entry, (newVal) => {
@@ -211,29 +215,6 @@ watch(() => props.entry, (newVal) => {
     applyEntryToForm(newVal)
   }
 }, { immediate: true, deep: true })
-
-watch(
-  () => formData.restrictor,
-  (v) => {
-    if (v == null || Number.isNaN(Number(v))) {
-      formData.restrictor = 0
-      return
-    }
-    const c = clampAccBopRestrictor(v)
-    if (c !== v) {
-      formData.restrictor = c
-    }
-  }
-)
-
-watch(
-  () => formData.ballastKg,
-  (v) => {
-    if (v == null || Number.isNaN(Number(v))) {
-      formData.ballastKg = 0
-    }
-  }
-)
 
 function getCarName(carId: number): string {
   return getCarLocalizedName(carId)
@@ -260,7 +241,7 @@ function getBallastColor(ballast: number): string {
 }
 
 function getRestrictorColor(restrictor: number): string {
-  const r = clampAccBopRestrictor(restrictor)
+  const r = restrictor
   if (r === 0) return '#67c23a'
   if (r <= 10) return '#e6a23c'
   return '#f56c6c'
@@ -269,7 +250,7 @@ function getRestrictorColor(restrictor: number): string {
 function handleSave() {
   emit('save', {
     ...formData,
-    restrictor: clampAccBopRestrictor(formData.restrictor)
+    restrictor: formData.restrictor
   })
 }
 
@@ -286,24 +267,11 @@ function handleCancel() {
   background: var(--win11-surface);
 }
 
-.panel-header {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--win11-border);
-  flex-shrink: 0;
-}
-
-.panel-header h4 {
-  margin: 0;
-  font-size: var(--type-body);
-  font-weight: var(--weight-emphasis);
-  color: var(--win11-text);
-}
-
 .panel-content {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px;
+  padding: 0 2px 8px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -315,7 +283,7 @@ function handleCancel() {
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-  padding: 12px 16px;
+  padding: 14px 0 0;
   border-top: 1px solid var(--win11-border);
   background: var(--win11-surface);
 }

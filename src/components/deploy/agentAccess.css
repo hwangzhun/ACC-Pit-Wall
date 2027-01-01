@@ -1,0 +1,12 @@
+.access-block + .access-block { margin-top: 20px; }
+.access-heading, .access-heading h4, .access-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.access-heading { justify-content: space-between; min-height: 32px; margin-bottom: 10px; }
+.access-heading h4, .access-block strong { font-weight: var(--weight-emphasis); }
+.access-heading h4 span { font-size: var(--type-caption); color: var(--win11-text-secondary); background: var(--win11-control-bg); padding: 1px 7px; border-radius: 6px; }
+.access-list { border: 1px solid var(--win11-border); border-radius: 8px; }
+.access-row { padding: 13px 16px; gap: 12px; }
+.access-row + .access-row { border-top: 1px solid var(--win11-border); }
+.access-row:hover { background: color-mix(in srgb, var(--win11-control-bg) 40%, transparent); }
+@container (max-width: 600px) {
+  .access-row { padding: 12px; gap: 10px; }
+}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Win11Button, Win11Card, Win11Empty, Win11Tag } from '../win11'
+import { Win11Button, Win11Card, Win11Empty, Win11Tag, Win11Select } from '../win11'
 import { label, tr, type Device, type AuditRecord, type Snapshot } from './agentDisplay'
 
 const props = defineProps<{
@@ -14,7 +14,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ devices: [device?: string, role?: string]; download: [name: string] }>()
 const sections = computed(() => [
-  { id: 'jobs', title: tr('近期任务', 'Recent jobs'), count: props.state.jobs?.length, visible: props.manager },
   { id: 'logs', title: tr('服务器日志', 'Server logs'), visible: props.manager },
   { id: 'results', title: tr('成绩下载', 'Results'), count: props.state.results.length, visible: true },
   { id: 'devices', title: tr('设备与审计', 'Devices and audit'), visible: props.owner }
@@ -27,8 +26,19 @@ function select(value: string) {
   active.value = value
   if (value === 'devices') emit('devices')
 }
+const roles = computed(() => ['viewer','admin','owner'].map(value => ({ value, label: label(value) })))
+function deviceLabel(id: string) {
+  if (id === props.deviceId) return tr('本机','This device')
+  if (id === 'local') return tr('服务器','Server')
+  return props.devices.find(d => d.id === id)?.name || id.slice(0,8)
+}
+function subject(item: AuditRecord) {
+  if (item.action.startsWith('invite.') || (item.action === 'pair' && item.actor !== item.subject))
+    return tr('邀请','Invite') + ' · ' + item.subject.slice(0,8)
+  return item.subject === 'all' ? tr('所有设备','All devices') : deviceLabel(item.subject)
+}
 function timestamp(at: number) {
-  return at ? new Date(at * 1000).toLocaleString() : '—'
+  return at ? new Date(at * 1000).toLocaleString(tr('zh-CN','en-US')) : '—'
 }
 </script>
 
@@ -41,21 +51,7 @@ function timestamp(at: number) {
         </button>
       </div>
     </template>
-    <div v-if="active === 'jobs' && manager" class="records">
-      <Win11Empty v-if="!state.jobs?.length" :description="tr('暂无任务记录', 'No recent jobs')" />
-      <div v-for="job in state.jobs" :key="job.id" class="record">
-        <Win11Tag size="small" :type="job.status === 'done' ? 'success' : job.status === 'running' ? 'primary' : 'danger'">{{ label(job.status) }}</Win11Tag>
-        <strong>{{ label(job.action) }}</strong>
-        <span class="secondary" :title="job.actor">{{ job.actor === deviceId ? tr('本机','This device') : job.actor?.slice(0,8) }}</span>
-        <time>{{ timestamp(job.started) }}</time>
-        <details v-if="job.id" class="secondary">
-          <summary>{{ tr('详情', 'Details') }}</summary>
-          <code>{{ job.id }}</code>
-        </details>
-        <p v-if="job.detail" class="w-full secondary">{{ job.detail }}</p>
-      </div>
-    </div>
-    <template v-else-if="active === 'logs' && manager">
+    <template v-if="active === 'logs' && manager">
       <pre v-if="state.logs" class="logs records">{{ state.logs }}</pre>
       <Win11Empty v-else :description="tr('暂无服务器日志','No server logs yet')" />
     </template>
@@ -67,30 +63,65 @@ function timestamp(at: number) {
       </div>
     </div>
     <div v-else-if="active === 'devices' && owner">
-      <div class="flex justify-between items-center gap-2">
-        <strong>{{ tr('已授权设备', 'Authorized devices') }}</strong>
-        <Win11Button size="small" variant="secondary" :loading="busy === 'devices'" :disabled="!!busy" @click="emit('devices')">{{ tr('刷新', 'Refresh') }}</Win11Button>
-      </div>
-      <div class="record" v-for="device in devices" :key="device.id">
-        <code class="grow">{{ device.id }}</code>
-        <Win11Tag size="small">{{ label(device.role) }}</Win11Tag>
-        <span v-if="device.id === deviceId" class="secondary">{{ tr('本机','This device') }}</span>
-        <template v-else>
-          <Win11Button v-for="role in ['viewer','admin','owner','revoke']" :key="role" size="small"
-            :variant="role === 'revoke' ? 'danger' : 'secondary'" :disabled="!!busy || device.role === role"
-            @click="emit('devices', device.id, role)">{{ label(role) }}</Win11Button>
-        </template>
-      </div>
-      <h4 class="font-semibold mt-4">{{ tr('授权记录', 'Access history') }}</h4>
-      <div class="records">
-        <p class="record secondary" v-for="(item, index) in audit" :key="index">
-          {{ timestamp(item.at) }} · {{ item.actor }} · {{ label(item.action) }} · {{ item.subject }}
-        </p>
-      </div>
+      <slot />
+      <section class="access-block">
+        <header class="access-heading">
+          <h4>{{ tr('已授权设备', 'Authorized devices') }} <span>{{ devices.length }}</span></h4>
+          <Win11Button size="small" variant="ghost" :loading="busy === 'devices'" :disabled="!!busy" @click="emit('devices')">{{ tr('刷新', 'Refresh') }}</Win11Button>
+        </header>
+        <div class="access-list">
+          <div v-for="device in devices" :key="device.id" class="access-row">
+            <div class="device-symbol" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/>
+              </svg>
+            </div>
+            <div class="identity">
+              <strong>{{ device.name || (device.id === deviceId ? tr('本机','This device') : tr('未命名设备','Unnamed device')) }}</strong>
+              <Win11Tag v-if="device.id === deviceId && device.name" size="small">{{ tr('本机','This device') }}</Win11Tag>
+              <details class="secondary device-id">
+                <summary>ID · <code>{{ device.id.slice(0,8) }}</code>
+                  <template v-if="device.inviteName"> · {{ tr('来自邀请','Via') }} {{ device.inviteName }}</template>
+                </summary>
+                <p class="select-text">{{ tr('设备','Device') }} ID · <code>{{ device.id }}</code></p>
+                <p v-if="device.inviteId" class="select-text">{{ tr('邀请','Invite') }} ID · <code>{{ device.inviteId }}</code></p>
+              </details>
+            </div>
+            <Win11Tag v-if="device.id === deviceId" size="small">{{ label(device.role) }}</Win11Tag>
+            <div v-else class="device-actions">
+              <label>
+                <span class="sr-only">{{ tr('设备角色','Device role') }}</span>
+                <Win11Select :model-value="device.role" :options="roles" :disabled="!!busy"
+                  @change="value => value !== device.role && emit('devices', device.id, String(value))" />
+              </label>
+              <Win11Button size="small" variant="secondary" :disabled="!!busy" @click="emit('devices', device.id, 'revoke')">{{ tr('撤销','Revoke') }}</Win11Button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <details class="access-block history">
+        <summary class="access-heading">
+          <h4>{{ tr('授权记录', 'Access history') }} <span>{{ audit.length }}</span></h4>
+          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg>
+        </summary>
+        <div class="records">
+          <p v-if="!audit.length" class="secondary">{{ tr('暂无授权记录','No access history') }}</p>
+          <details v-for="(item, index) in audit" :key="[item.at,item.actor,item.action,item.subject,index].join('-')" class="event">
+            <summary>
+              <strong>{{ label(item.action) }}</strong>
+              <span>{{ deviceLabel(item.actor) }} → {{ subject(item) }}</span>
+              <time>{{ timestamp(item.at) }}</time>
+            </summary>
+            <p class="secondary">{{ tr('操作方','Actor') }} · <code>{{ item.actor }}</code></p>
+            <p class="secondary">{{ tr('对象','Target') }} · <code>{{ item.subject }}</code></p>
+          </details>
+        </div>
+      </details>
     </div>
   </Win11Card>
 </template>
 
+<style scoped src="./agentAccess.css"></style>
 <style scoped>
 .sections { display: flex; flex-wrap: wrap; gap: 4px 22px; border-bottom: 1px solid var(--win11-border); }
 .sections button {
@@ -107,8 +138,26 @@ function timestamp(at: number) {
 .records { max-height: 320px; overflow: auto; user-select: text; }
 .record { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; }
 .record + .record { border-top: 1px solid var(--win11-border); }
-.record strong { font-weight: var(--weight-emphasis); }
-.record time { margin-left: auto; }
+.device-symbol { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; color: var(--win11-accent); background: color-mix(in srgb, currentColor 10%, transparent); }
+.device-symbol svg { width: 19px; }
+.identity { min-width: 0; flex: 1 1 210px; }
+.identity strong { margin-right: 8px; }
+.device-id, .identity p { margin-top: 4px; }
+.device-actions { display: flex; align-items: center; gap: 10px; }
+.device-actions label { width: 158px; min-width: 0; }
+.history > summary { list-style: none; }
+.history[open] > summary svg { transform: rotate(180deg); }
+.event { padding: 10px 4px; }
+.event + .event { border-top: 1px solid var(--win11-border); }
+.event summary { display: grid; align-items: center; gap: 6px 16px; grid-template-columns: minmax(120px,1fr) 2fr auto; }
+.device-id summary:hover, .event summary:hover strong, .history > summary:hover { color: var(--win11-accent); }
+.event p { margin-top: 6px; }
+@container (max-width: 630px) {
+  .event summary { grid-template-columns: 1fr auto; }
+  .event span { grid-column: 1 / -1; grid-row: 2; }
+  .device-actions { width: 100%; justify-content: flex-end; }
+  .identity { flex-basis: 120px; }
+}
 .secondary, time { color: var(--win11-text-secondary); font-size: var(--type-caption); }
 summary { cursor: pointer; }
 .logs { white-space: pre-wrap; padding: 14px; border-radius: 8px; background: var(--win11-bg); font-size: var(--type-caption); }

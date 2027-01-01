@@ -3,18 +3,29 @@
 
 use acc_pitwall::*;
 
+#[cfg(windows)]
+mod window_frame;
+
 fn main() {
     run();
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let (builder, context) = {
+        let mut context = context;
+        (window_frame::configure(builder, &mut context), context)
+    };
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             agent_ssh_identity,
+            agent_ssh_keys,
             agent_bootstrap,
             agent_pair,
             agent_request,
@@ -29,6 +40,6 @@ pub fn run() {
             get_lfm_bop_cache_status,
             clear_lfm_bop_cache,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

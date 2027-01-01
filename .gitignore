@@ -2,3 +2,7 @@ node_modules
 dist
 *.log
 /agent/target
+
+# Local ACC runtime and reference manual
+/Assetto Corsa Competizione Dedicated Server/
+/ServerAdminHandbook.pdf

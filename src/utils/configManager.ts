@@ -1,3 +1,4 @@
+import { normalizeRules } from './raceRules'
 import type { AllConfigs, EntryList } from '../types/configuration'
 import { normalizeEntryList } from './normalizeEntryList'
 
@@ -14,11 +15,18 @@ export const CONFIG_FILE_NAMES = [
 /**
  * 下载单个配置文件
  */
+export function serverJson(content: unknown) {
+  const text = JSON.stringify(content,null,2)
+  const data = new DataView(new ArrayBuffer(2+2*text.length))
+  data.setUint16(0,0xfeff,true)
+  for(let i=0;i<text.length;i++) data.setUint16(2+i*2,text.charCodeAt(i),true)
+  return data.buffer
+}
 export async function downloadSingleConfig(
   filename: string,
   content: unknown
 ): Promise<void> {
-  const blob = new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' })
+  const blob = new Blob([serverJson(content)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -93,7 +101,7 @@ export async function loadConfigsFromPublic(): Promise<AllConfigs | null> {
     configuration: values[0] as AllConfigs['configuration'],
     settings: values[1] as AllConfigs['settings'],
     event: values[2] as AllConfigs['event'],
-    eventRules: values[3] as AllConfigs['eventRules'],
+    eventRules: normalizeRules(values[3] as AllConfigs['eventRules']),
     assistRules: values[4] as AllConfigs['assistRules'],
     entryList: normalizeEntryList(values[5] as Partial<EntryList>),
     bop: values[6] as AllConfigs['bop'],

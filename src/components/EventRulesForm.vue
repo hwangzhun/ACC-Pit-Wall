@@ -1,156 +1,239 @@
 <template>
-  <div class="event-rules-form">
-    <Win11Card>
-      <template #title>
-        <div class="flex items-center gap-3">
-          <div class="rule-icon">⚑</div>
-          <div><h3>{{ t('nav.eventRules') }}</h3><p>{{ t('eventRulesPage.subtitle') }}</p></div>
-        </div>
+  <div class="event-rules-form config-stack">
+    <ConfigSection icon="flag" :title="t('workspace.qualifying')">
+      <template #aside>
+        <span class="config-status">
+          {{ hasStops ? t('eventRulesPage.summaryStops').replace('{count}', String(eventRules.mandatoryPitstopCount)).replace(/^1 mandatory stops/,'1 mandatory stop') : t('eventRulesPage.summaryNoStops') }}
+        </span>
       </template>
-
-      <div class="rules-content">
-        <div class="event-rules-summary summary-cards">
-          <div v-for="(value, index) in summary" :key="index">
-            <span>{{ summaryLabels[index] }}</span>
-            <strong>{{ value }}</strong>
+      <div class="config-fields three">
+        <div class="config-field">
+          <label>{{ t('eventRulesPage.qualifyingStanding') }}</label>
+          <Win11Select v-model="eventRules.qualifyStandingType" :options="qualifyingOptions" :error="check.fields.qualifyStandingType" :hint="t('eventRulesPage.qualifyingGroupDescription')" />
+        </div>
+        <div class="config-field">
+          <label for="stops">{{ t('eventRulesPage.mandatoryStops') }}</label>
+          <Win11Input id="stops" :model-value="eventRules.mandatoryPitstopCount" type="number" strict-number :min="0" :error="check.fields.mandatoryPitstopCount" :hint="stopsHint" @update:model-value="setStops" />
+        </div>
+        <div class="config-field">
+          <label for="pit-window">{{ t('eventRulesPage.pitWindowMinutes') }}</label>
+          <div>
+            <div class="pit-window">
+              <Win11Input
+                id="pit-window"
+                :model-value="pitWindowMinutes"
+                :placeholder="t('eventRulesPage.unlimitedHint')"
+                type="number" strict-number :min="0" step="any"
+                :disabled="eventRules.mandatoryPitstopCount !== 1 && eventRules.pitWindowLengthSec === -1"
+                @update:model-value="setPitWindow"
+              />
+              <button v-if="eventRules.pitWindowLengthSec !== -1" @click="eventRules.pitWindowLengthSec = -1">
+                {{ t('eventRulesPage.unlimited') }}
+              </button>
+            </div>
+            <p v-if="check.fields.pitWindowLengthSec" class="win11-error">{{ check.fields.pitWindowLengthSec }}</p>
+            <p v-else class="config-caption mt-1">{{ pitWindowHint }}</p>
           </div>
         </div>
-
-        <div class="section-grid">
-          <section class="section">
-            <header><h4>{{ t('eventRulesPage.qualifyingGroup') }}</h4><p>{{ t('eventRulesPage.qualifyingGroupDescription') }}</p></header>
-            <div class="field">
-              <label>{{ t('eventRulesPage.qualifyingStanding') }}</label>
-              <Win11Select :model-value="eventRules.qualifyStandingType" :options="qualifyingOptions" @update:model-value="eventRules.qualifyStandingType = Number($event)" />
-              <small>{{ t('eventRulesPage.qualifyingStandingHint') }}</small>
-            </div>
-          </section>
-
-          <section class="section">
-            <header><h4>{{ t('eventRulesPage.pitGroup') }}</h4><p>{{ t('eventRulesPage.pitGroupDescription') }}</p></header>
-            <div class="fields">
-              <div class="field">
-                <label>{{ t('eventRulesPage.mandatoryStops') }}</label>
-                <Win11Input :model-value="eventRules.mandatoryPitstopCount" type="number" :hint="stopsHint" @update:model-value="setStops" />
-              </div>
-              <div class="field">
-                <label>{{ t('eventRulesPage.pitWindowMinutes') }}</label>
-                <Win11Input :model-value="pitWindowMinutes" type="number" :hint="pitWindowHint" @update:model-value="setPitWindow" />
-                <button class="quick-button" :class="{ active: eventRules.pitWindowLengthSec < 0 }" @click="eventRules.pitWindowLengthSec = -1">{{ t('eventRulesPage.unlimited') }}</button>
-              </div>
-            </div>
-          </section>
-
-          <section class="section">
-            <header><h4>{{ t('eventRulesPage.driverGroup') }}</h4><p>{{ t('eventRulesPage.driverGroupDescription') }}</p></header>
-            <div class="fields">
-              <div class="field"><label>{{ t('eventRulesPage.maxDrivers') }}</label><Win11Input :model-value="eventRules.maxDriversCount" type="number" :hint="t('eventRulesPage.maxDriversHint')" @update:model-value="setDrivers" /></div>
-              <div class="field"><label>{{ t('eventRulesPage.stintMinutes') }}</label><Win11Input :model-value="stintMinutes" type="number" :hint="durationHint(eventRules.driverStintTimeSec)" @update:model-value="eventRules.driverStintTimeSec = toSeconds($event, eventRules.driverStintTimeSec)" /></div>
-              <div class="field"><label>{{ t('eventRulesPage.totalDrivingMinutes') }}</label><Win11Input :model-value="totalMinutes" type="number" :hint="durationHint(eventRules.maxTotalDrivingTime)" @update:model-value="eventRules.maxTotalDrivingTime = toSeconds($event, eventRules.maxTotalDrivingTime)" /></div>
-              <div class="field"><label>{{ t('eventRulesPage.tyreSets') }}</label><Win11Input :model-value="eventRules.tyreSetCount" type="number" :hint="t('eventRulesPage.tyreSetsHint')" @update:model-value="eventRules.tyreSetCount = integer($event, eventRules.tyreSetCount)" /></div>
-            </div>
-          </section>
-
-          <section class="section requirements">
-            <header>
-              <div><h4>{{ t('eventRulesPage.requirementsGroup') }}</h4><p>{{ t('eventRulesPage.requirementsGroupDescription') }}</p></div>
-              <span class="badge" :class="{ on: hasStops }">{{ hasStops ? t('eventRulesPage.active') : t('eventRulesPage.inactive') }}</span>
-            </header>
-            <div class="toggles">
-              <RuleToggle :label="t('form.isRefuellingAllowedInRace')" :description="t('eventRulesPage.refuellingAllowedDescription')" :value="eventRules.isRefuellingAllowedInRace" @change="setRefuelling" />
-              <RuleToggle :label="t('form.isRefuellingTimeFixed')" :description="eventRules.isRefuellingAllowedInRace ? t('eventRulesPage.fixedRefuellingDescription') : t('eventRulesPage.requiresRefuelling')" :value="eventRules.isRefuellingTimeFixed" :disabled="!eventRules.isRefuellingAllowedInRace" @change="eventRules.isRefuellingTimeFixed = $event" />
-              <RuleToggle :label="t('form.isMandatoryPitstopRefuellingRequired')" :description="canRefuel ? t('eventRulesPage.mandatoryRefuellingDescription') : prerequisiteText" :value="eventRules.isMandatoryPitstopRefuellingRequired" :disabled="!canRefuel" @change="eventRules.isMandatoryPitstopRefuellingRequired = $event" />
-              <RuleToggle :label="t('form.isMandatoryPitstopTyreChangeRequired')" :description="hasStops ? t('eventRulesPage.mandatoryTyreDescription') : prerequisiteText" :value="eventRules.isMandatoryPitstopTyreChangeRequired" :disabled="!hasStops" @change="eventRules.isMandatoryPitstopTyreChangeRequired = $event" />
-              <RuleToggle :label="t('form.isMandatoryPitstopSwapDriverRequired')" :description="swapDescription" :value="eventRules.isMandatoryPitstopSwapDriverRequired" :disabled="!canSwap" @change="eventRules.isMandatoryPitstopSwapDriverRequired = $event" />
-            </div>
-          </section>
-        </div>
-
-        <div class="note">{{ t('eventRulesPage.unitNote') }}</div>
       </div>
-    </Win11Card>
+    </ConfigSection>
+
+    <ConfigSection icon="team" :title="t('eventRulesPage.driverGroup')">
+      <template #aside>
+        <button v-if="eventRules.driverStintTimeSec !== -1 || eventRules.maxTotalDrivingTime !== -1"
+          class="clear-limits" @click="clearLimits">{{ t('eventRulesPage.clearLimits') }}</button>
+      </template>
+      <div class="config-fields four">
+        <div class="config-field">
+          <label for="maxDriversCount">{{ t('eventRulesPage.maxDrivers') }}</label>
+          <Win11Input
+            id="maxDriversCount"
+            type="number" strict-number :min="1"
+            :error="check.fields.maxDriversCount"
+            :model-value="eventRules.maxDriversCount"
+            :hint="t('eventRulesPage.maxDriversHint')"
+            @update:model-value="setDrivers"
+          />
+        </div>
+        <div class="config-field">
+          <label for="driverStintTimeSec">{{ t('eventRulesPage.stintMinutes') }}</label>
+          <Win11Input
+            id="driverStintTimeSec"
+            type="number" strict-number :min="0" step="any" :placeholder="t('eventRulesPage.unlimitedHint')"
+            :error="check.fields.driverStintTimeSec"
+            :model-value="stintMinutes"
+            :hint="durationHint(eventRules.driverStintTimeSec)"
+            @update:model-value="eventRules.driverStintTimeSec = toSeconds($event)"
+          />
+        </div>
+        <div class="config-field">
+          <label for="maxTotalDrivingTime">{{ t('eventRulesPage.totalDrivingMinutes') }}</label>
+          <Win11Input
+            id="maxTotalDrivingTime"
+            type="number" strict-number :min="0" step="any" :placeholder="t('eventRulesPage.unlimitedHint')"
+            :error="check.fields.maxTotalDrivingTime"
+            :model-value="totalMinutes"
+            :hint="durationHint(eventRules.maxTotalDrivingTime)"
+            @update:model-value="eventRules.maxTotalDrivingTime = toSeconds($event)"
+          />
+        </div>
+        <div class="config-field">
+          <label for="tyreSetCount">{{ t('eventRulesPage.tyreSets') }}</label>
+          <Win11Input
+            id="tyreSetCount"
+            type="number" strict-number :min="0"
+            :error="check.fields.tyreSetCount"
+            :model-value="eventRules.tyreSetCount"
+            :hint="t('eventRulesPage.tyreSetsHint')"
+            @update:model-value="eventRules.tyreSetCount = integer($event, eventRules.tyreSetCount)"
+          />
+        </div>
+      </div>
+      <div class="race-check" aria-live="polite">
+        <div v-for="plan in check.plans" :key="plan.label" class="race-plan">
+          <strong>{{ plan.label }} · {{ raceTime(plan.seconds) }}</strong>
+          <span>{{ t('eventRulesPage.withOvertime') }} <b>{{ raceTime(plan.budget) }}</b></span>
+          <span>{{ t('eventRulesPage.perDriver') }} <b>{{ raceTime(plan.perDriver) }}</b></span>
+        </div>
+        <p v-if="check.plans.length" class="config-caption">
+          {{ t('eventRulesPage.estimateNote') }}
+          <template v-if="eventRules.maxDriversCount > 1 && eventRules.maxTotalDrivingTime > 0">{{ t('eventRulesPage.smallCrew') }}</template>
+        </p>
+        <p v-if="crew.length" class="config-caption">{{tr('实际车队人数','Actual team sizes')}} · {{crew.join(' / ')}}</p>
+        <p v-for="message in generalErrors"  :key="message" class="rule-error">{{ message }}</p>
+        <p v-for="message in check.warnings" :key="message" class="rule-warning">{{ message }}</p>
+      </div>
+    </ConfigSection>
+
+    <ConfigSection icon="fuel" :title="t('eventRulesPage.requirementsGroup')">
+      <div class="config-switches">
+        <ConfigToggle
+          :label="t('form.isRefuellingAllowedInRace')"
+          :description="t('eventRulesPage.refuellingAllowedDescription')"
+          :model-value="eventRules.isRefuellingAllowedInRace"
+          @update:model-value="setRefuelling(Boolean($event))"
+        />
+        <ConfigToggle
+          :label="t('form.isRefuellingTimeFixed')"
+          :description="eventRules.isRefuellingAllowedInRace ? t('eventRulesPage.fixedRefuellingDescription') : t('eventRulesPage.requiresRefuelling')"
+          :model-value="eventRules.isRefuellingTimeFixed"
+          :disabled="!eventRules.isRefuellingAllowedInRace"
+          @update:model-value="eventRules.isRefuellingTimeFixed = Boolean($event)"
+        />
+        <ConfigToggle
+          :label="t('form.isMandatoryPitstopRefuellingRequired')"
+          :description="refuelDescription"
+          :model-value="eventRules.isMandatoryPitstopRefuellingRequired"
+          :disabled="!canRefuel && !eventRules.isMandatoryPitstopRefuellingRequired"
+          @update:model-value="eventRules.isMandatoryPitstopRefuellingRequired = Boolean($event)"
+        />
+        <ConfigToggle
+          :label="t('form.isMandatoryPitstopTyreChangeRequired')"
+          :description="hasStops ? t('eventRulesPage.mandatoryTyreDescription') : prerequisiteText"
+          :model-value="eventRules.isMandatoryPitstopTyreChangeRequired"
+          :disabled="!hasStops && !eventRules.isMandatoryPitstopTyreChangeRequired"
+          @update:model-value="eventRules.isMandatoryPitstopTyreChangeRequired = Boolean($event)"
+        />
+        <ConfigToggle
+          :label="t('form.isMandatoryPitstopSwapDriverRequired')"
+          :description="swapDescription"
+          :model-value="eventRules.isMandatoryPitstopSwapDriverRequired"
+          :disabled="!canSwap && !eventRules.isMandatoryPitstopSwapDriverRequired"
+          @update:model-value="eventRules.isMandatoryPitstopSwapDriverRequired = Boolean($event)"
+        />
+      </div>
+    </ConfigSection>
+    <p class="config-caption">{{ t('eventRulesPage.unitNote') }}</p>
+    <p class="config-caption">{{tr('正常驶入维修区即可重置单次驾驶计时，无需停车。执行处罚时例外。','Normal pit entry resets the stint timer without a stop. Serving penalties is an exception.')}}</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h } from 'vue'
-import type { EventRules } from '../types/configuration'
-import { t } from '../i18n'
-import { Win11Card, Win11Input, Win11Toggle, Win11Select } from './win11'
+import ConfigSection from './ConfigSection.vue'
+import ConfigToggle from './ConfigToggle.vue'
+import { computed } from 'vue'
+import { checkRaceRules, raceTime } from '../utils/raceRules'
+import type { AllConfigs } from '../types/configuration'
+import { t,tr } from '../i18n'
+import { Win11Input, Win11Select } from './win11'
 
-const props = defineProps<{ eventRules: EventRules }>()
-const RuleToggle = defineComponent({
-  props: { label: String, description: String, value: Boolean, disabled: Boolean },
-  emits: ['change'],
-  setup(p, { emit }) {
-    return () => h('article', { class: ['toggle-card', { muted: p.disabled }] }, [
-      h('div', [h('strong', p.label), h('p', p.description)]),
-      h(Win11Toggle, { modelValue: p.value, disabled: p.disabled, 'onUpdate:modelValue': (v: boolean | number) => emit('change', v === true || v === 1) })
-    ])
-  }
+const props = defineProps<{ configs: AllConfigs }>()
+const eventRules = computed(() => props.configs.eventRules)
+const check = computed(() => checkRaceRules(props.configs))
+const crew=computed(()=>{
+  const counts=new Map<number,number>()
+  for(const e of props.configs.entryList.entries)counts.set(e.drivers.length,(counts.get(e.drivers.length)||0)+1)
+  return Array.from(counts,([n,count])=>tr(n+' 人车队 × '+count,n+'-driver '+(count === 1 ? 'team' : 'teams')+' × '+count))
 })
-
+const generalErrors = computed(() => check.value.errors.filter(message => !Object.values(check.value.fields).includes(message)))
 const qualifyingOptions = computed(() => [
-  { value: 0, label: t('eventRulesPage.fastestLap') },
-  { value: 1, label: t('eventRulesPage.lastQualifyingResult') }
+  { value: 1, label: t('eventRulesPage.fastestLap') },
+  { value: 2, label: t('eventRulesPage.averageLap') }
 ])
-const hasStops = computed(() => props.eventRules.mandatoryPitstopCount > 0)
-const canRefuel = computed(() => hasStops.value && props.eventRules.isRefuellingAllowedInRace)
-const canSwap = computed(() => hasStops.value && props.eventRules.maxDriversCount > 1)
-const pitWindowMinutes = computed(() => props.eventRules.pitWindowLengthSec < 0 ? '' : minutes(props.eventRules.pitWindowLengthSec))
-const stintMinutes = computed(() => minutes(props.eventRules.driverStintTimeSec))
-const totalMinutes = computed(() => minutes(props.eventRules.maxTotalDrivingTime))
+const hasStops = computed(() => eventRules.value.mandatoryPitstopCount > 0)
+const canRefuel = computed(() => hasStops.value && eventRules.value.isRefuellingAllowedInRace)
+const canSwap = computed(() => hasStops.value && eventRules.value.maxDriversCount > 1)
+const pitWindowMinutes = computed(() => minutes(eventRules.value.pitWindowLengthSec))
+const stintMinutes = computed(() => minutes(eventRules.value.driverStintTimeSec))
+const totalMinutes = computed(() => minutes(eventRules.value.maxTotalDrivingTime))
 const stopsHint = computed(() => t(hasStops.value ? 'eventRulesPage.mandatoryStopsEnabled' : 'eventRulesPage.mandatoryStopsDisabled'))
-const pitWindowHint = computed(() => props.eventRules.pitWindowLengthSec < 0 ? t('eventRulesPage.unlimitedHint') : durationHint(props.eventRules.pitWindowLengthSec))
+const pitWindowHint = computed(() => eventRules.value.mandatoryPitstopCount !== 1 ? t('eventRulesPage.windowNeedsOne') : t('eventRulesPage.centeredWindow'))
+const refuelDescription = computed(() => {
+  if (!hasStops.value) return prerequisiteText.value
+  return t(canRefuel.value ? 'eventRulesPage.mandatoryRefuellingDescription' : 'eventRulesPage.requiresRefuelling')
+})
 const prerequisiteText = computed(() => t('eventRulesPage.requiresMandatoryStop'))
-const swapDescription = computed(() => !hasStops.value ? prerequisiteText.value : props.eventRules.maxDriversCount <= 1 ? t('eventRulesPage.requiresMultipleDrivers') : t('eventRulesPage.mandatoryDriverSwapDescription'))
-const summaryLabels = computed(() => [
-  t('eventRulesPage.mandatoryStops'),
-  t('eventRulesPage.pitWindowMinutes'),
-  t('eventRulesPage.maxDrivers'),
-  t('eventRulesPage.tyreSets'),
-  t('form.isRefuellingAllowedInRace')
-])
-const summary = computed(() => [
-  hasStops.value ? t('eventRulesPage.summaryStops').replace('{count}', String(props.eventRules.mandatoryPitstopCount)) : t('eventRulesPage.summaryNoStops'),
-  props.eventRules.pitWindowLengthSec < 0 ? t('eventRulesPage.summaryUnlimitedWindow') : t('eventRulesPage.summaryWindow').replace('{minutes}', String(minutes(props.eventRules.pitWindowLengthSec))),
-  t('eventRulesPage.summaryDrivers').replace('{count}', String(props.eventRules.maxDriversCount)),
-  props.eventRules.isMandatoryPitstopTyreChangeRequired && hasStops.value ? t('eventRulesPage.summaryTyreRequired') : t('eventRulesPage.summaryTyreOptional'),
-  props.eventRules.isRefuellingAllowedInRace ? t('eventRulesPage.summaryRefuellingAllowed') : t('eventRulesPage.summaryRefuellingDisabled')
-])
-
-function numberValue(value: string | number, fallback: number) { const n = Number(value); return Number.isFinite(n) ? n : fallback }
-function integer(value: string | number, fallback: number) { return Math.max(0, Math.round(numberValue(value, fallback))) }
-function minutes(seconds: number) { return Math.round(seconds / 6) / 10 }
-function toSeconds(value: string | number, fallback: number) { return Math.max(0, Math.round(numberValue(value, fallback / 60) * 60)) }
-function durationHint(seconds: number) {
-  if (seconds === 0) return t('eventRulesPage.unlimitedHint')
-  const mins = Math.round(seconds / 60), hours = Math.floor(mins / 60), rest = mins % 60
-  if (!hours) return t('eventRulesPage.minutesValue').replace('{minutes}', String(mins))
-  return rest ? t('eventRulesPage.hoursMinutesValue').replace('{hours}', String(hours)).replace('{minutes}', String(rest)) : t('eventRulesPage.hoursValue').replace('{hours}', String(hours))
+const swapDescription = computed(() => !hasStops.value ? prerequisiteText.value : eventRules.value.maxDriversCount <= 1 ? t('eventRulesPage.requiresMultipleDrivers') : t('eventRulesPage.mandatoryDriverSwapDescription'))
+function clearLimits() {
+  eventRules.value.driverStintTimeSec = -1
+  eventRules.value.maxTotalDrivingTime = -1
 }
-function setPitWindow(value: string) { if (value !== '') props.eventRules.pitWindowLengthSec = toSeconds(value, Math.max(0, props.eventRules.pitWindowLengthSec)) }
+function integer(value: string, fallback: number) {
+  return value === '' ? fallback : Number(value)
+}
+function minutes(seconds: number) { return seconds > 0 ? Number((seconds / 60).toFixed(4)) : '' }
+function toSeconds(value: string) { return Math.round(Number(value) * 60) || -1 }
+function durationHint(seconds: number) {
+  return seconds > 0 ? raceTime(seconds) : t('eventRulesPage.offHint')
+}
+function setPitWindow(value: string) { eventRules.value.pitWindowLengthSec = toSeconds(value) }
 function setStops(value: string) {
-  props.eventRules.mandatoryPitstopCount = integer(value, props.eventRules.mandatoryPitstopCount)
+  if (value === '') return
+  eventRules.value.mandatoryPitstopCount = Number(value)
+  if (Number(value) !== 1) eventRules.value.pitWindowLengthSec = -1
   if (!hasStops.value) {
-    props.eventRules.isMandatoryPitstopRefuellingRequired = false
-    props.eventRules.isMandatoryPitstopTyreChangeRequired = false
-    props.eventRules.isMandatoryPitstopSwapDriverRequired = false
+    eventRules.value.isMandatoryPitstopRefuellingRequired = false
+    eventRules.value.isMandatoryPitstopTyreChangeRequired = false
+    eventRules.value.isMandatoryPitstopSwapDriverRequired = false
   }
 }
 function setDrivers(value: string) {
-  props.eventRules.maxDriversCount = Math.max(1, integer(value, props.eventRules.maxDriversCount))
-  if (props.eventRules.maxDriversCount === 1) props.eventRules.isMandatoryPitstopSwapDriverRequired = false
+  eventRules.value.maxDriversCount = integer(value, eventRules.value.maxDriversCount)
+  if (eventRules.value.maxDriversCount === 1) eventRules.value.isMandatoryPitstopSwapDriverRequired = false
 }
 function setRefuelling(value: boolean) {
-  props.eventRules.isRefuellingAllowedInRace = value
+  eventRules.value.isRefuellingAllowedInRace = value
   if (!value) {
-    props.eventRules.isRefuellingTimeFixed = false
-    props.eventRules.isMandatoryPitstopRefuellingRequired = false
+    eventRules.value.isRefuellingTimeFixed = false
+    eventRules.value.isMandatoryPitstopRefuellingRequired = false
   }
 }
 </script>
 
 <style scoped>
-.rule-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:7px;background:color-mix(in srgb,var(--win11-accent) 12%,transparent);color:var(--win11-accent)}h3{margin:0;font-size: var(--type-section);color:var(--win11-text)}.flex p{margin:0;font-size: var(--type-caption);color:var(--win11-text-secondary)}.rules-content{display:flex;flex-direction:column;gap:16px}.summary,.note{padding:12px 14px;border-radius:9px;background:color-mix(in srgb,var(--win11-accent) 7%,var(--win11-control-bg));font-size: var(--type-caption);line-height:1.5;color:var(--win11-text)}.summary{border:1px solid color-mix(in srgb,var(--win11-accent) 28%,var(--win11-border));font-weight: var(--weight-emphasis)}.note{color:var(--win11-text-secondary)}.section-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.section{padding:15px;border:1px solid var(--win11-border);border-radius:11px;background:var(--win11-surface)}.requirements{grid-column:1/-1}.section header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:13px}.section h4{margin:0 0 4px;font-size: var(--type-body);color:var(--win11-text)}.section header p{margin:0;font-size: var(--type-caption);color:var(--win11-text-secondary)}.fields,.toggles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field{display:flex;flex-direction:column;gap:6px}.field label{font-size: var(--type-caption);font-weight: var(--weight-emphasis);color:var(--win11-text)}.field small{font-size: var(--type-caption);color:var(--win11-text-secondary)}.quick-button{align-self:flex-start;padding:3px 8px;border:1px solid var(--win11-border);border-radius:6px;background:var(--win11-control-bg);color:var(--win11-text-secondary);font-size: var(--type-caption)}.quick-button.active{border-color:var(--win11-accent);color:var(--win11-accent)}.toggle-card{min-height:70px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid color-mix(in srgb,#258c5b 25%,var(--win11-border));border-radius:9px;background:var(--win11-control-bg)}.toggle-card strong{font-size: var(--type-caption);color:var(--win11-text)}.toggle-card p{margin:4px 0 0;font-size: var(--type-caption);line-height:1.4;color:var(--win11-text-secondary)}.toggle-card.muted{border-color:var(--win11-border);opacity:.65}.badge{padding:4px 9px;border-radius:999px;background:rgba(216,91,63,.12);color:#d85b3f;font-size: var(--type-caption);font-weight: var(--weight-emphasis)}.badge.on{background:rgba(37,140,91,.12);color:#258c5b}@media(max-width:900px){.section-grid{grid-template-columns:1fr}.requirements{grid-column:auto}}@media(max-width:620px){.fields,.toggles{grid-template-columns:1fr}}
+.pit-window { display: flex; align-items: center; gap: 10px; }
+.clear-limits, .pit-window button { color: var(--config-accent); white-space: nowrap; font-size: var(--type-caption); }
+.race-check { display: grid; gap: 8px; margin-top: 16px; font-size: var(--type-body); }
+.race-check:empty { display: none; }
+.race-plan {
+  display: flex; flex-wrap: wrap; gap: 8px 24px;
+  padding: 12px 14px; border-radius: 8px;
+  background: var(--win11-control-bg);
+  color: var(--win11-text-secondary); font-size: var(--type-caption);
+}
+.race-plan strong { color: var(--config-accent); }
+.race-plan b { color: var(--win11-text); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.rule-error, .rule-warning { padding: 9px 12px; border-radius: 6px; line-height: 1.5; }
+.rule-error { color: rgb(var(--win11-error-text-rgb)); background: rgb(var(--win11-error-text-rgb) / .08); }
+.rule-warning { background: rgb(var(--win11-warning-text-rgb) / .12); }
 </style>

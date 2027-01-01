@@ -21,8 +21,10 @@ use std::{
 };
 mod access;
 mod config;
+mod invites;
 mod monitor;
 mod service;
+mod update;
 include!("../protocol.rs");
 fn hash(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
@@ -70,30 +72,6 @@ impl App {
             code
         ))
     }
-    fn pair(&self, v: &Value) -> Result<Value> {
-        let mut db = self.db()?;
-        let tx = db.transaction()?;
-        let code = v["code"].as_str().unwrap_or_default();
-        ensure!(
-            tx.execute(
-                "DELETE FROM pair WHERE code=?1 AND expires>unixepoch()",
-                [hash(code.as_bytes())]
-            )? == 1,
-            "invalid or expired pairing"
-        );
-        let id = uuid::Uuid::new_v4().to_string();
-        let token = secret();
-        tx.execute(
-            "INSERT INTO devices SELECT ?1,?2,CASE WHEN EXISTS(SELECT 1 FROM devices) THEN 'viewer' ELSE 'owner' END",
-            params![id, hash(token.as_bytes())],
-        )?;
-        tx.execute(
-            "INSERT INTO audit(actor,event,subject) VALUES(?1,'pair',?1)",
-            [&id],
-        )?;
-        tx.commit()?;
-        Ok(json!({"id":id,"token":token,"version":VERSION}))
-    }
     fn index_results(&self) -> Result<Vec<String>> {
         let mut map = self.index.lock().unwrap();
         let names = config::results(&self.root)?;
@@ -128,7 +106,7 @@ impl App {
             "version":VERSION,
             "service":service.as_deref().unwrap_or("unknown"),
             "serviceError":service.err().map(|e|e.to_string()),
-            "metrics":service::metrics(),"health":health,"agentVersion":env!("CARGO_PKG_VERSION"),
+            "selfUpdate":update::enabled(),"invites":true,"metrics":service::metrics(),"health":health,"agentVersion":env!("CARGO_PKG_VERSION"),
             "installed":r.join("accServer.exe").is_file(),
             "pending":r.join(".pitwall-pending").exists(),
             "backup":r.join(".pitwall-previous").exists(),
@@ -286,6 +264,7 @@ async fn route(
     }
     let path = uri.path().trim_start_matches("/api/v1/").to_owned();
     let res = tokio::task::spawn_blocking(move || {
+        if m != Method::GET { ensure!(!update::pending(), "busy"); }
         if path == "pair" && m == Method::POST {
             return app.pair(&serde_json::from_slice(&b)?);
         }
@@ -326,6 +305,7 @@ fn router(app: Shared) -> Router {
                 )
                 .route("/events", get(monitor::events))
                 .route("/pair", post(route))
+                .route("/agent/update", post(update::upload))
                 .fallback(route),
         )
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
@@ -338,6 +318,9 @@ async fn main() -> Result<()> {
         args.len() >= 3,
         "init|pair|list|revoke|role|reset-devices|serve DATA [ACC_ROOT LISTEN_ADDRESS | DEVICE_ID [ROLE]]"
     );
+    if cfg!(windows) && args[1] == "serve" {
+        return update::supervise(&args[2..]);
+    }
     let app = Arc::new(App {
         data: args[2].clone().into(),
         root: args.get(3).cloned().unwrap_or_default().into(),
@@ -359,13 +342,13 @@ async fn main() -> Result<()> {
         "reset-devices" => {
             let mut db = app.db()?;
             let tx = db.transaction()?;
-            tx.execute_batch("DELETE FROM devices; DELETE FROM pair; INSERT INTO audit(actor,event,subject) VALUES('local','reset','all');")?;
+            tx.execute_batch("DELETE FROM devices; DELETE FROM invites; DELETE FROM pair; INSERT INTO audit(actor,event,subject) VALUES('local','reset','all');")?;
             tx.commit()?;
         }
         "list" => println!("{}", app.devices()?),
         "revoke" if args.len() == 4 => app.change("local", &args[3], "revoke")?,
         "role" if args.len() == 5 => app.change("local", &args[3], &args[4])?,
-        "serve" => {
+        "serve" | "worker" => {
             ensure!(
                 args.len() == 5 && app.root.is_dir(),
                 "missing server directory/address"
@@ -390,7 +373,14 @@ async fn main() -> Result<()> {
                 fs::read(key)?,
             )
             .await?;
-            axum_server::bind_rustls(args[4].parse::<std::net::SocketAddr>()?, tls)
+            let socket = std::net::TcpListener::bind(args[4].parse::<std::net::SocketAddr>()?)?;
+            socket.set_nonblocking(true)?;
+            let server = axum_server::from_tcp_rustls(socket, tls)?;
+            if args[1] == "worker" {
+                update::ready(&app.data).await?;
+                tokio::spawn(update::restart());
+            }
+            server
                 .serve(router(app).into_make_service())
                 .await?;
         }

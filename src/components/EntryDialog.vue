@@ -17,7 +17,7 @@
           <h4 class="entry-section-title">{{ t('common.teamInfo') }}</h4>
           <div class="entry-fields">
             <div class="entry-field">
-              <label class="entry-label required">{{ t('form.teamName') }}</label>
+              <label class="entry-label">{{ t('form.teamName') }}</label>
               <Win11Input
                 v-model="entryForm.teamName"
                 :placeholder="t('placeholder.inputTeamName')"
@@ -26,17 +26,17 @@
             <div class="entry-field entry-field--row">
               <div class="entry-field">
                 <label class="entry-label">{{ t('form.raceNumber') }}</label>
-                <Win11InputNumber v-model="entryForm.raceNumber" :min="0" :max="999" />
+                <Win11InputNumber v-model="entryForm.raceNumber" :min="-1" :max="998" />
               </div>
               <div class="entry-field">
                 <label class="entry-label">{{ t('form.defaultGridPosition') }}</label>
-                <Win11InputNumber v-model="entryForm.defaultGridPosition" :min="0" :max="60" />
+                <Win11InputNumber v-model="entryForm.defaultGridPosition"  />
               </div>
             </div>
             <div class="entry-field entry-field--row">
               <div class="entry-field">
                 <label class="entry-label">{{ t('form.ballastKg') }}</label>
-                <Win11InputNumber v-model="entryForm.ballastKg" :min="0" :max="40" />
+                <Win11InputNumber v-model="entryForm.ballastKg" :min="0" :max="100" />
               </div>
               <div class="entry-field">
                 <label class="entry-label">{{ t('form.restrictor') }}</label>
@@ -58,6 +58,13 @@
         <!-- 高级配置 -->
         <section class="entry-section">
           <h4 class="entry-section-title">{{ t('title.advancedSettings') }}</h4>
+          <p class="config-caption mb-2">{{tr('车号 -1 由车手决定。指定发车位只在正赛前没有排位时生效。','Use -1 for driver choice. Grid positions apply without prior qualifying.')}}</p>
+          <label>{{tr('自定义车辆文件名（可选）','Custom car filename (optional)')}}</label>
+          <Win11Input v-model="entryForm.customCar" placeholder="exampleCar.json" />
+          <div class="entry-toggle-row" v-if="entryForm.customCar">
+            <span>{{tr('使用文件中的车型，请确认文件已放入 cfg/cars/','Use model from file. Place the file in cfg/cars/')}}</span>
+            <Win11Toggle :model-value="entryForm.overrideCarModelForCustomCar===1" @update:model-value="entryForm.overrideCarModelForCustomCar=$event?1:0"/>
+          </div>
           <div class="entry-toggles">
             <div class="entry-toggle-row">
               <div class="entry-toggle-info">
@@ -247,8 +254,9 @@
 <script setup lang="ts">
 import { ref, reactive, watch, computed } from 'vue'
 import type { Entry, Driver } from '../types/configuration'
-import { driverCategories } from '../data/mappings'
-import { t } from '../i18n'
+import { driverCategoryTranslations,getDriverCategoryOptions } from '../i18n/mappings'
+import { entryIssues } from '../utils/configCheck'
+import { t,tr,currentLanguage } from '../i18n'
 import { getNationalitySelectOptionsI18n, getCarModelSelectOptionsForEntry } from '../i18n/mappings'
 import {
   defaultShortNameFromLastName,
@@ -287,13 +295,13 @@ const emit = defineEmits<{
 // ---- 车队表单 ----
 const entryForm = reactive<Entry>({
   teamName: '',
-  raceNumber: 0,
-  defaultGridPosition: 0,
+  raceNumber: -1,
+  defaultGridPosition: -1,
   ballastKg: 0,
   restrictor: 0,
   isServerAdmin: 0,
   forcedCarModel: -1,
-  overrideCarModelForCustomCar: 0,
+  overrideCarModelForCustomCar: 1,
   overrideDriverInfo: 1,
   customCar: '',
   drivers: []
@@ -326,12 +334,7 @@ const carModelOptionsWithDefault = computed(() => [
   ...carModelOptions.value
 ])
 
-const driverLevelOptions = Object.entries(driverCategories)
-  .map(([value, label]) => ({
-    value: Number(value),
-    label: `${value} - ${label}`
-  }))
-  .sort((a, b) => a.value - b.value)
+const driverLevelOptions=computed(()=>getDriverCategoryOptions().map(o=>({...o,label:o.value+' · '+o.label})))
 
 const nationalityOptions = computed(() =>
   getNationalitySelectOptionsI18n().map(opt => ({ value: opt.value, label: opt.name }))
@@ -424,7 +427,7 @@ function saveDriver() {
 
 // ---- 车手辅助函数 ----
 function getDriverCategoryLabel(category: number): string {
-  return driverCategories[category] || ''
+  return driverCategoryTranslations[category]?.[currentLanguage.value] || ''
 }
 
 function getDriverCategoryType(category: number): 'primary' | 'success' | 'warning' | 'danger' | 'info' {
@@ -461,13 +464,13 @@ function removeDriver(index: number) {
 
 function resetForm() {
   entryForm.teamName = ''
-  entryForm.raceNumber = 0
-  entryForm.defaultGridPosition = 0
+  entryForm.raceNumber = -1
+  entryForm.defaultGridPosition = -1
   entryForm.ballastKg = 0
   entryForm.restrictor = 0
   entryForm.isServerAdmin = 0
   entryForm.forcedCarModel = -1
-  entryForm.overrideCarModelForCustomCar = 0
+  entryForm.overrideCarModelForCustomCar = 1
   entryForm.overrideDriverInfo = 1
   entryForm.customCar = ''
   entryForm.drivers = []
@@ -500,9 +503,14 @@ async function handleSubmit() {
     d.playerID = req.normalized
   }
 
+  const bad=entryIssues({entries:[entryForm],forceEntryList:0}).find(i=>!i.warning)
+  if(bad){notify.warning(bad.message);return}
   dialogVisible.value = false
   emit('confirm', { ...entryForm })
+  resetForm()
 }
+
+defineExpose({ openAddDriver, openEditDriver })
 </script>
 
 <style scoped>

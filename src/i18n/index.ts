@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { syncThemeDocument } from '../utils/themeDom'
 import type { FieldDescription } from './fieldDescriptions'
 import { fieldDescriptions } from './fieldDescriptions'
@@ -56,6 +56,11 @@ function persistTheme(theme: Theme): void {
 
 // 当前语言状态（启动时从 localStorage 恢复）
 export const currentLanguage = ref<Language>(readStoredLanguage())
+
+export const tr = (zh: string, en: string) => currentLanguage.value === 'zh' ? zh : en
+if (typeof document !== 'undefined') watch(currentLanguage, lang => {
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+}, { immediate: true })
 
 // 当前主题状态（启动时从 localStorage 恢复）
 export const currentTheme = ref<Theme>(readStoredTheme())

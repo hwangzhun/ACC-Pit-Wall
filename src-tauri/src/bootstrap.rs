@@ -1,4 +1,4 @@
-// First deployment uses a short-lived SSH session. Only the resulting public
+// First deployment and legacy migration use short-lived SSH sessions. Only the resulting public
 // profile goes back to the webview. The pairing bundle never crosses the IPC.
 use crate::agent_pair;
 use base64::{
@@ -128,9 +128,33 @@ fn handshake(host: &str, port: u16) -> Result<(Session, String), String> {
     session.set_tcp_stream(tcp);
     session.handshake().map_err(|_| "SSH_HANDSHAKE")?;
     let key = session.host_key().ok_or("SSH_IDENTITY")?.0;
-    let fingerprint = format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(key)));
+    let fingerprint = key_fingerprint(key);
     Ok((session, fingerprint))
 }
+fn key_fingerprint(key: &[u8]) -> String {
+    format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(key)))
+}
+
+fn local_keys(session: &Session) -> Result<(ssh2::Agent, Vec<ssh2::PublicKey>), String> {
+    let mut agent = session.agent().map_err(|_| "SSH_KEY_UNAVAILABLE")?;
+    agent.connect().map_err(|_| "SSH_KEY_UNAVAILABLE")?;
+    agent.list_identities().map_err(|_| "SSH_KEY_UNAVAILABLE")?;
+    let keys = agent.identities().map_err(|_| "SSH_KEY_UNAVAILABLE")?;
+    Ok((agent, keys))
+}
+
+// Only public fingerprints cross IPC. The local SSH agent handles signing.
+#[tauri::command]
+pub async fn agent_ssh_keys() -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(|| {
+        let session = Session::new().map_err(|_| "SSH_SESSION")?;
+        let (_, keys) = local_keys(&session)?;
+        Ok(keys.iter().map(|key| key_fingerprint(key.blob())).collect())
+    })
+    .await
+    .map_err(|_| "SSH_SESSION")?
+}
+
 #[tauri::command]
 pub async fn agent_ssh_identity(host: String, port: u16) -> Result<String, String> {
     tokio::task::spawn_blocking(move || handshake(&host, port).map(|(_, key)| key))
@@ -167,7 +191,8 @@ fn deployment_error(output: &str) -> String {
             code @ ("NEED_ADMIN" | "SOURCE" | "ACC_RUNNING" | "CHECKSUM" | "EXISTING_PATH"
             | "EXISTING_SERVICE" | "EXISTING_VERSION" | "PAIR_FAILED" | "PORT_BUSY"
             | "BAD_ROOT" | "FIREWALL" | "SERVICE_START" | "ORPHAN_WRAPPER"
-            | "WRAPPER_MISMATCH" | "DATA_INCOMPLETE"),
+            | "WRAPPER_MISMATCH" | "DATA_INCOMPLETE" | "WRONG_AGENT"
+            | "ROLLED_BACK" | "ROLLBACK_FAILED" | "UPGRADE_FAILED"),
         ) => code,
         _ => match field("PW_STEP=") {
             Some(
@@ -298,21 +323,17 @@ fn provision(
     if checksum(WINSW_BYTES) != WINSW_SHA256 {
         return Err("SSH_CHECKSUM".into());
     }
-    let (session, key) = handshake(&setup.host, setup.ssh_port)?;
-    if key != setup.fingerprint {
-        return Err("SSH_KEY_CHANGED".into());
-    }
-    session
-        .userauth_password(&setup.username, &setup.password)
-        .map_err(|_| "SSH_AUTH")?;
-    drop(setup.password);
-    session.set_timeout(120000);
+    let session = login(
+        &setup.host,
+        setup.ssh_port,
+        &setup.fingerprint,
+        &setup.username,
+        SshAuth::Password(setup.password),
+    )?;
     progress("check");
-    let response = run(&session, PREPARE)?;
-    let (id, dir, existing) = staging(&response)?;
-    let result = (|| {
+    with_staging(session, |session, id, dir, existing| {
         let send = |file: &str, data: &[u8]| {
-            upload_bytes(&session, &format!("{dir}\\{file}"), data)
+            upload_bytes(session, &format!("{dir}\\{file}"), data)
                 .map_err(|_| format!("SSH_UPLOAD {file}"))
         };
         send("Bootstrap.ps1", BOOTSTRAP)?;
@@ -329,14 +350,57 @@ fn provision(
             send("acc-server.zip", &bytes)?;
         }
         progress(if existing { "reuse" } else { "install" });
-        let output = run(&session, &install_script(id, &root, setup.port, agent))?;
+        let output = run(session, &install_script(id, &root, setup.port, agent))?;
         output
             .lines()
             .find_map(|s| s.trim().strip_prefix("PW_PAIR="))
             .filter(|s| s.contains('.'))
             .map(String::from)
             .ok_or_else(|| "SSH_PAIR_FAILED".into())
-    })();
+    })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum SshAuth {
+    Key(String),
+    Password(String),
+}
+
+fn login(
+    host: &str,
+    port: u16,
+    fingerprint: &str,
+    username: &str,
+    auth: SshAuth,
+) -> Result<Session, String> {
+    let (session, key) = handshake(host, port)?;
+    if key != fingerprint {
+        return Err("SSH_KEY_CHANGED".into());
+    }
+    match auth {
+        SshAuth::Password(password) if !password.is_empty() => {
+            session.userauth_password(username, &password).map_err(|_| "SSH_AUTH")?;
+        }
+        SshAuth::Key(selected) if !selected.is_empty() => {
+            let (agent, keys) = local_keys(&session)?;
+            let key = keys.iter().find(|k| key_fingerprint(k.blob()) == selected)
+                .ok_or("SSH_KEY_UNAVAILABLE")?;
+            agent.userauth(username, key).map_err(|_| "SSH_KEY_REJECTED")?;
+        }
+        _ => return Err("SSH_INPUT".into()),
+    }
+    session.set_timeout(120000);
+    Ok(session)
+}
+
+fn with_staging<T>(
+    session: Session,
+    action: impl FnOnce(&Session, &str, &str, bool) -> Result<T, String>,
+) -> Result<T, String> {
+    let response = run(&session, PREPARE)?;
+    let (id, dir, existing) = staging(&response)?;
+    let result = action(&session, id, &dir, existing);
     let cleanup=format!("$p=Join-Path $env:ProgramFiles 'PitWall-Setup-{id}'; Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop");
     let _ = run(&session, &cleanup);
     let _ = session.disconnect(None, "Deployment finished", None);
@@ -366,10 +430,13 @@ pub async fn agent_bootstrap(
     .await
     .map_err(|_| "SSH_SESSION")??;
     let _ = events.send("pair".to_owned());
-    agent_pair(host, port, bundle)
+    agent_pair(host, port, bundle, None)
         .await
         .map_err(|e| format!("BOOTSTRAP_PAIR {e}"))
 }
+
+#[path = "upgrade.rs"]
+pub(crate) mod upgrade;
 
 #[cfg(test)]
 mod tests {
@@ -442,7 +509,7 @@ mod tests {
             fingerprint,
         };
         let exe =
-            std::fs::read("../agent/target/x86_64-pc-windows-gnu/release/ACCPitWallAgent.exe")
+            std::fs::read(std::env::var("PW_WINDOWS_AGENT").unwrap_or_else(|_| "../agent/target/x86_64-pc-windows-gnu/release/ACCPitWallAgent.exe".into()))
                 .unwrap();
         let package = PathBuf::from("../acc-server.zip");
         assert_eq!(
@@ -463,7 +530,7 @@ mod tests {
                 vec!["check", "agent", "acc", "install"]
             };
             assert_eq!(*stages.borrow(), expected);
-            let profile = agent_pair(host.clone(), api, bundle).await.unwrap();
+            let profile = agent_pair(host.clone(), api, bundle, None).await.unwrap();
             assert!(profile["id"].is_string());
             assert!(profile.get("token").is_none() && profile.get("password").is_none());
         }

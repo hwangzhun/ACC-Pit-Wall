@@ -71,14 +71,13 @@ function increase() {
 
 function handleInput(event: Event) {
   const target = event.target as HTMLInputElement
-  const value = parseFloat(target.value)
-  if (!isNaN(value)) {
-    const clamped = Math.max(props.min, Math.min(props.max, value))
-    emit('update:modelValue', clamped)
-  }
+  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(target.value)) return
+  const value=Number(target.value)
+  if(Number.isFinite(value))emit('update:modelValue',value)
 }
 
-function handleBlur() {
+function handleBlur(event:Event) {
+  ;(event.target as HTMLInputElement).value=String(props.modelValue)
   emit('change', props.modelValue)
 }
 </script>

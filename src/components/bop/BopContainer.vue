@@ -1,74 +1,61 @@
 <template>
   <div class="bop-container">
-    <Win11Card>
-      <template #title>
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 rounded-md bg-win11-accent/10 flex items-center justify-center">
-            <svg class="w-5 h-5 text-win11-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" />
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-base font-semibold text-win11-text m-0">{{ t('nav.bop') }}</h3>
-            <p class="text-xs text-win11-text-secondary m-0">Balance of Performance</p>
-          </div>
+    <ConfigSection icon="controls" :title="t('workspace.adjustments')">
+      <template #aside>
+        <div class="config-actions">
+          <Win11Button v-if="selectedRows.length" variant="danger" @click="handleBatchDelete">
+            {{ t('common.batchDelete') }} ({{ selectedRows.length }})
+          </Win11Button>
+          <Win11Button variant="secondary" @click="showImportDialog = true">{{ t('bop.importFromLfm') }}</Win11Button>
+          <Win11Button @click="handleAddEntry">+ {{ t('bop.addEntry') }}</Win11Button>
         </div>
       </template>
-
-      <div class="space-y-5">
-        <div class="filter-bar">
-          <Win11Select v-model="selectedTrack" :options="trackOptions" class="filter-select track-filter" />
-          <Win11Select v-model="selectedClass" :options="classOptions" class="filter-select" />
-          <Win11Input v-model="searchKeyword" :placeholder="t('bop.searchHint')" clearable prefix-icon="search" class="search-input" />
-          <label class="changed-only">
-            <input v-model="changedOnly" type="checkbox" />
-            <span>{{ t('bop.changedOnly') }}</span>
-          </label>
-        </div>
-
-        <section class="bop-summary summary-cards" :aria-label="t('bop.summary')">
-          <article><span>{{ t('bop.visibleEntries') }}</span><strong>{{ summary.total }}</strong></article>
-          <article class="positive"><span>{{ t('bop.addedBallast') }}</span><strong>{{ summary.positive }}</strong></article>
-          <article class="negative"><span>{{ t('bop.reducedBallast') }}</span><strong>{{ summary.negative }}</strong></article>
-          <article class="restricted"><span>{{ t('bop.restrictorActive') }}</span><strong>{{ summary.restricted }}</strong></article>
-          <article :class="{ warning: summary.duplicates > 0 }"><span>{{ t('bop.duplicateEntries') }}</span><strong>{{ summary.duplicates }}</strong></article>
-        </section>
-
-        <div class="win11-toolbar">
-          <div class="win11-toolbar-left">
-            <span class="result-count">{{ filteredEntries.length }} {{ t('common.items') }}</span>
-            <span v-if="selectedRows.length" class="selected-count">{{ t('common.selected').replace('{count}', selectedRows.length.toString()) }}</span>
-          </div>
-          <div class="win11-toolbar-right">
-            <Win11Button v-if="selectedRows.length" variant="danger" @click="handleBatchDelete">
-              {{ t('common.batchDelete') }} ({{ selectedRows.length }})
-            </Win11Button>
-            <Win11Button variant="secondary" @click="showImportDialog = true">{{ t('bop.importFromLfm') }}</Win11Button>
-            <Win11Button variant="primary" @click="handleAddEntry">{{ t('bop.addEntry') }}</Win11Button>
-          </div>
-        </div>
-
-        <div class="data-table-section">
-          <BopDataTable
-            ref="tableRef"
-            :entries="filteredEntries"
-            :selected-count="selectedRows.length"
-            @edit="handleEdit"
-            @delete="handleDelete"
-            @selectionChange="handleSelectionChange"
-          />
-        </div>
+      <div v-if="entries.length" class="filter-bar">
+        <Win11Input v-model="searchKeyword" :placeholder="t('bop.searchHint')" clearable prefix-icon="search" />
+        <Win11Select v-model="selectedTrack" :options="trackOptions" />
+        <Win11Select v-model="selectedClass" :options="classOptions" />
+        <label class="changed-only">
+          <input v-model="changedOnly" type="checkbox" />
+          {{ t('bop.changedOnly') }}
+        </label>
       </div>
-    </Win11Card>
+
+      <div v-if="filteredEntries.length">
+        <div class="bop-summary" :aria-label="t('bop.summary')">
+          <span>{{ t('bop.visibleEntries') }} <strong>{{ summary.total }}</strong></span>
+          <span>{{ t('bop.addedBallast') }} <strong>{{ summary.positive }}</strong></span>
+          <span>{{ t('bop.reducedBallast') }} <strong>{{ summary.negative }}</strong></span>
+          <span>{{ t('bop.restrictorActive') }} <strong>{{ summary.restricted }}</strong></span>
+          <span :class="{ warning: summary.duplicates }">{{ t('bop.duplicateEntries') }} <strong>{{ summary.duplicates }}</strong></span>
+        </div>
+        <BopDataTable
+          ref="tableRef"
+          :entries="filteredEntries"
+          @edit="handleEdit"
+          @delete="handleDelete"
+          @selection-change="handleSelectionChange"
+        />
+      </div>
+      <div v-else-if="entries.length" class="config-empty">
+        <strong>{{ t('workspace.noMatches') }}</strong>
+        <Win11Button variant="secondary" @click="resetFilters">{{ t('workspace.resetFilters') }}</Win11Button>
+      </div>
+      <div v-else class="config-empty">
+        <TechIcons name="BalanceIcon" class="balance-icon" />
+        <strong>{{ t('workspace.emptyBop') }}</strong>
+        <span>{{ t('workspace.emptyBopHint') }}</span>
+      </div>
+    </ConfigSection>
 
     <BopImportDialog
       v-model="showImportDialog"
+      :existing="entries"
       :current-track="currentTrack"
       @import-entries="handleImportEntries"
     />
-    <Win11Dialog v-model="editingDialogVisible" :title="t('title.editBop')" width="760px" @close="handleCancelEdit">
+    <Win11Dialog v-model="editingDialogVisible" :title="t(addingEntry ? 'title.addBop' : 'title.editBop')" width="760px" @close="handleCancelEdit">
       <div class="edit-dialog-body">
-        <BopEditPanel v-if="editingEntry" :entry="editingEntry" @save="handleSave" @cancel="handleCancelEdit" />
+        <BopEditPanel v-if="editingEntry" :teams="teams" :entry="editingEntry" @save="handleSave" @cancel="handleCancelEdit" />
       </div>
     </Win11Dialog>
   </div>
@@ -76,16 +63,20 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import type { Bop, BopEntry } from '../../types/configuration'
+import type { Bop, BopEntry, Entry } from '../../types/configuration'
 import BopDataTable from './BopDataTable.vue'
 import BopEditPanel from './BopEditPanel.vue'
 import BopImportDialog from './BopImportDialog.vue'
-import { t } from '../../i18n'
+import { t, tr } from '../../i18n'
+import { notify } from '../win11'
 import { getCarLocalizedName, useTrackName } from '../../i18n/mappings'
 import { getCarClass } from './utils'
-import { Win11Card, Win11Input, Win11Button, Win11Dialog, Win11Select } from '../win11'
+import ConfigSection from '../ConfigSection.vue'
+import TechIcons from '../TechIcons.vue'
+import { Win11Input, Win11Button, Win11Dialog, Win11Select } from '../win11'
 
 const props = defineProps<{
+  teams: Entry[]
   bop: Bop
   currentTrack?: string
 }>()
@@ -100,6 +91,7 @@ const selectedTrack = ref('all')
 const selectedClass = ref('all')
 const changedOnly = ref(false)
 const selectedRows = ref<BopEntry[]>([])
+const addingEntry = ref(false)
 const editingEntry = ref<BopEntry | null>(null)
 const showImportDialog = ref(false)
 const tableRef = ref<InstanceType<typeof BopDataTable> | null>(null)
@@ -114,7 +106,7 @@ const trackOptions = computed(() => [
 ])
 const classOptions = computed(() => [
   { label: t('bop.allClasses'), value: 'all' },
-  { label: 'GT3', value: 'GT3' }, { label: 'GT4', value: 'GT4' }, { label: 'GT2', value: 'GT2' }
+  { label: 'GT3', value: 'GT3' }, { label: 'GT4', value: 'GT4' }, { label: 'GT2', value: 'GT2' }, { label:'GTC',value:'GTC' }, {label:'TCX',value:'TCX'}
 ])
 
 const filteredEntries = computed(() => {
@@ -149,24 +141,95 @@ const summary = computed(() => {
   }
 })
 
-watch([selectedTrack, selectedClass, changedOnly], clearSelection)
+watch([selectedTrack, selectedClass, changedOnly, searchKeyword, entries], clearSelection)
+watch(() => entries.value.length, count => {
+  if (!count) resetFilters()
+})
+
+function resetFilters() {
+  selectedTrack.value = 'all'
+  selectedClass.value = 'all'
+  changedOnly.value = false
+  searchKeyword.value = ''
+}
+
 function entryKey(entry: BopEntry) { return `${entry.track}:${entry.carModel}` }
 function clearSelection() { selectedRows.value = []; tableRef.value?.clearSelection() }
 function handleSelectionChange(rows: BopEntry[]) { selectedRows.value = rows }
-function handleEdit(entry: BopEntry) { editingEntry.value = { ...entry } }
-function handleDelete(entry: BopEntry) { entries.value = entries.value.filter(item => entryKey(item) !== entryKey(entry)); clearSelection() }
-function handleBatchDelete() { const keys = new Set(selectedRows.value.map(entryKey)); entries.value = entries.value.filter(item => !keys.has(entryKey(item))); clearSelection() }
+function handleEdit(entry: BopEntry) {
+  addingEntry.value = false
+  editingEntry.value = entry
+}
+function handleDelete(entry: BopEntry) { entries.value = entries.value.filter(item => item !== entry); clearSelection() }
+function handleBatchDelete() { const rows=new Set(selectedRows.value); entries.value=entries.value.filter(item=>!rows.has(item)); clearSelection() }
 function handleAddEntry() {
+  addingEntry.value = true
   const track = selectedTrack.value === 'all'
     ? props.currentTrack?.trim() || 'monza'
     : selectedTrack.value
   editingEntry.value = { track, carModel: 0, ballastKg: 0, restrictor: 0 }
 }
-function handleSave(entry: BopEntry) { const index = entries.value.findIndex(item => entryKey(item) === entryKey(entry)); if (index >= 0) entries.value[index] = entry; else entries.value.push(entry); editingEntry.value = null }
+async function handleSave(entry: BopEntry) {
+  const original=editingEntry.value
+  const collision=entries.value.find(x=>x!==original && entryKey(x)===entryKey(entry))
+  if(collision && !await notify.confirm({title:tr('已有相同条目','Matching entry exists'),message:tr('覆盖该赛道和车型的已有设置？','Replace the settings for this track and model?')}))return
+  const next=entries.value.filter(x=>x!==collision)
+  const index=original && !addingEntry.value?next.indexOf(original):-1
+  if(index<0)next.push(entry)
+  else next[index]=entry
+  entries.value=next
+  editingEntry.value=null
+}
 function handleCancelEdit() { editingEntry.value = null }
-function handleImportEntries(imported: BopEntry[]) { const merged = new Map(entries.value.map(entry => [entryKey(entry), entry])); imported.forEach(entry => merged.set(entryKey(entry), entry)); entries.value = Array.from(merged.values()); clearSelection() }
+async function handleImportEntries(imported:BopEntry[]){
+  const incoming=new Map(imported.map(e=>[entryKey(e),e]))
+  if(incoming.size!==imported.length || summary.value.duplicates || new Set(entries.value.map(entryKey)).size!==entries.value.length) {
+    notify.error(tr('检测到重复键，请先核对赛道与车型。','Resolve duplicate track and car combinations before importing.'))
+    return
+  }
+  const matches=entries.value.filter(e=>incoming.has(entryKey(e))).length
+  if(matches && !await notify.confirm({title:tr('合并 BoP','Merge BoP'),message:tr('将覆盖已有条目 ','Matching entries to replace ')+matches+' · '+tr('新增 ','New ')+(imported.length-matches)}))return
+  entries.value=[...entries.value.filter(e=>!incoming.has(entryKey(e))),...imported]
+  clearSelection()
+}
 </script>
 
 <style scoped>
-.bop-container{@apply space-y-6}.filter-bar{display:grid;grid-template-columns:minmax(180px,1.1fr) minmax(130px,.7fr) minmax(220px,1.4fr) auto;gap:10px;align-items:center;padding:12px;border:1px solid var(--win11-border);border-radius:10px;background:var(--win11-surface)}.filter-select,.search-input{width:100%}.changed-only{display:flex;align-items:center;gap:8px;min-height:34px;padding:0 10px;border-radius:7px;color:var(--win11-text);font-size: var(--type-caption);white-space:nowrap;cursor:pointer}.changed-only input{accent-color:var(--win11-accent)}.bop-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.bop-summary article{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--win11-border);border-radius:10px;background:var(--win11-control-bg)}.bop-summary span{font-size: var(--type-caption);color:var(--win11-text-secondary)}.bop-summary strong{font-size: var(--type-metric);line-height:1;color:var(--win11-text)}.bop-summary .positive strong{color:#d85b3f}.bop-summary .negative strong{color:#258c5b}.bop-summary .restricted strong{color:#d28a10}.bop-summary .warning{border-color:#d85b3f}.bop-summary .warning strong{color:#d85b3f}.win11-toolbar{@apply flex items-center justify-between;@apply bg-win11-surface rounded-lg p-3}.win11-toolbar-left,.win11-toolbar-right{@apply flex items-center gap-3}.result-count{font-size: var(--type-body);color:var(--win11-text-secondary)}.selected-count{font-size: var(--type-caption);color:var(--win11-accent)}.data-table-section{@apply bg-win11-surface rounded-lg p-4}.edit-dialog-body{height:min(72vh,720px)}@media(max-width:900px){.filter-bar{grid-template-columns:1fr 1fr}.bop-summary{grid-template-columns:repeat(3,1fr)}}
+.filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .75fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.changed-only {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  accent-color: var(--win11-accent);
+}
+.bop-summary {
+  display: flex;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+  color: var(--win11-text-secondary);
+  font-size: var(--type-caption);
+}
+.bop-summary strong {
+  color: var(--win11-text);
+  margin-left: 4px;
+  font-size: var(--type-body);
+}
+.bop-summary .warning, .bop-summary .warning strong {
+  color: rgb(var(--win11-warning-text-rgb));
+}
+.balance-icon { width: 48px; height: 48px; }
+.edit-dialog-body { height: min(72vh, 565px); }
+@container (max-width: 760px) {
+  .filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 450px) {
+  .filter-bar { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

@@ -4,7 +4,7 @@ import { TRACK_NAMES } from '../types/defaults'
 import { getNationalityFlagIso, nationalities, carModels } from '../data/mappings'
 
 // 车型名称映射（与 src/data/mappings.ts 中 carModels 的 id 一致）
-const carModelTranslations: Record<number, { zh: string; en: string }> = {
+export const carModelTranslations: Record<number, { zh: string; en: string }> = {
   0: { zh: '保时捷 991 GT3 R', en: 'Porsche 991 GT3 R' },
   1: { zh: '梅赛德斯-AMG GT3', en: 'Mercedes-AMG GT3' },
   2: { zh: '法拉利 488 GT3', en: 'Ferrari 488 GT3' },
@@ -62,19 +62,19 @@ const carModelTranslations: Record<number, { zh: string; en: string }> = {
 }
 
 // 车手等级映射
-const driverCategoryTranslations: Record<number, { zh: string; en: string }> = {
-  0: { zh: '铂金', en: 'Platinum' },
-  1: { zh: '黄金', en: 'Gold' },
-  2: { zh: '白银', en: 'Silver' },
-  3: { zh: '青铜', en: 'Bronze' },
+export const driverCategoryTranslations: Record<number, { zh: string; en: string }> = {
+  0: { zh: '青铜', en: 'Bronze' },
+  1: { zh: '白银', en: 'Silver' },
+  2: { zh: '黄金', en: 'Gold' },
+  3: { zh: '白金', en: 'Platinum' }
 }
 
-// 杯赛类别映射
 const cupCategoryTranslations: Record<number, { zh: string; en: string }> = {
-  0: { zh: 'GT3', en: 'GT3' },
-  1: { zh: 'GT4', en: 'GT4' },
-  2: { zh: 'GTC', en: 'GTC' },
-  3: { zh: 'TCX', en: 'TCX' },
+  0: { zh: '全场组', en: 'Overall' },
+  1: { zh: '职业业余混合组', en: 'ProAm' },
+  2: { zh: '业余组', en: 'Am' },
+  3: { zh: '白银组', en: 'Silver' },
+  4: { zh: '国家组', en: 'National' }
 }
 
 // 国籍映射（与 src/data/mappings.ts 中 nationalities 的 id 一致）

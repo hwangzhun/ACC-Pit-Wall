@@ -2,12 +2,11 @@
   <Win11Dialog
     v-model="visible"
     :title="t('preset.title')"
-    width="min(920px, calc(100vw - 32px))"
-    @open="$emit('refresh')"
+    width="min(980px, calc(100vw - 32px))"
   >
     <div class="manager-toolbar">
       <div>
-        <strong>{{ t('preset.managerHeading') }}</strong>
+        <strong>{{ t('preset.saved') }} · {{ presets.length }}</strong>
         <span>{{ t('preset.managerHint') }}</span>
       </div>
       <Win11Button variant="primary" :disabled="busy" @click="$emit('save-as')">+ {{ t('preset.saveAsCurrent') }}</Win11Button>
@@ -23,16 +22,13 @@
           size="small"
         />
         <div class="preset-list-content">
-          <div v-if="!filteredPresets.length" class="preset-empty">
-            <strong>{{ searchQuery ? t('preset.noSearchResults') : t('preset.noPresets') }}</strong>
-            <span>{{ searchQuery ? t('preset.tryAnotherSearch') : t('preset.saveFirstHint') }}</span>
-          </div>
           <button
             v-for="preset in filteredPresets"
             :key="preset.name"
             type="button"
             class="preset-item"
             :class="{ selected: selectedPresetName === preset.name, active: activePresetName === preset.name }"
+            :aria-pressed="selectedPresetName === preset.name"
             :disabled="busy"
             @click="$emit('select', preset.name)"
           >
@@ -50,39 +46,62 @@
       </section>
 
       <section class="preset-detail">
-        <div v-if="detailLoading" class="detail-state">{{ t('common.loading') }}</div>
+        <div v-if="!filteredPresets.length" class="detail-state">
+          <strong>{{ searchQuery ? t('preset.noSearchResults') : t('preset.noPresets') }}</strong>
+          <span>{{ searchQuery ? t('preset.tryAnotherSearch') : t('preset.saveFirstHint') }}</span>
+        </div>
+        <div v-else-if="detailLoading" class="detail-state">{{ t('common.loading') }}</div>
         <template v-else-if="selectedPresetDetails">
-          <div class="detail-heading">
-            <div>
-              <span>{{ selectedIsActive ? t('preset.inUse') : t('preset.selectedPreset') }}</span>
+          <div class="detail-scroll">
+            <div class="detail-heading">
               <h3>{{ selectedPresetDetails.name }}</h3>
-              <p v-if="selectedPresetDetails.description">{{ selectedPresetDetails.description }}</p>
+              <Win11Tag v-if="selectedIsActive" size="small" :type="isDirty ? 'warning' : 'success'">
+                {{ isDirty ? t('preset.savedPreview') : t('preset.inUse') }}
+              </Win11Tag>
             </div>
-            <div class="secondary-menu-wrap">
-              <Win11Button size="small" variant="ghost" :disabled="busy" @click="showSecondaryMenu = !showSecondaryMenu">•••</Win11Button>
-              <div v-if="showSecondaryMenu" class="secondary-menu">
-                <button type="button" @click="openRename">{{ t('preset.renameAction') }}</button>
-                <button type="button" class="danger" @click="requestDelete">{{ t('common.delete') }}</button>
-              </div>
+            <p v-if="selectedPresetDetails.description">{{ selectedPresetDetails.description }}</p>
+            <div class="race-line">
+              <strong>{{ trackLabel(summary.track) }}</strong>
+              <b>{{ summary.carGroup || t('preset.unset') }}</b>
+              <span>{{ t('preset.maxCarSlots') }} {{ summary.maxCarSlots }}</span>
             </div>
-          </div>
+            <div class="schedule-title">
+              <h4>{{ t('preset.sessions') }}</h4>
+              <span v-if="sessions.length">{{ t('eventPage.summaryDuration').replace('{minutes}', String(totalMinutes)) }}</span>
+            </div>
+            <ol v-if="sessions.length">
+              <li v-for="(session, index) in sessions" :key="index">
+                <strong>{{ sessionNames[session.sessionType] || session.sessionType }}</strong>
+                <span>{{ days[session.dayOfWeekend - 1] }} {{ String(session.hourOfDay).padStart(2, '0') }}:00</span>
+                <span>×{{ session.timeMultiplier }}</span>
+                <b>{{ session.sessionDurationMinutes }} min</b>
+              </li>
+            </ol>
+            <p v-else>{{ t('eventPage.sessionsSubtitle') }}</p>
 
-          <div class="summary-grid">
-            <div><span>{{ t('form.track') }}</span><strong>{{ trackLabel(summary.track) }}</strong></div>
-            <div><span>{{ t('form.carGroup') }}</span><strong>{{ summary.carGroup || t('preset.unset') }}</strong></div>
-            <div class="wide"><span>{{ t('preset.sessions') }}</span><strong>{{ summary.sessions || t('preset.unset') }}</strong></div>
-            <div><span>{{ t('preset.weather') }}</span><strong>{{ weatherSummary }}</strong></div>
-            <div><span>{{ t('preset.maxCarSlots') }}</span><strong>{{ summary.maxCarSlots }}</strong></div>
-            <div><span>{{ t('preset.entryCount') }}</span><strong>{{ summary.entryCount }}</strong></div>
-            <div><span>{{ t('preset.mandatoryPitstopCount') }}</span><strong>{{ summary.mandatoryPitstopCount }}</strong></div>
-            <div><span>{{ t('preset.tyreSetCount') }}</span><strong>{{ summary.tyreSetCount }}</strong></div>
-            <div><span>{{ t('preset.bopCount') }}</span><strong>{{ summary.bopCount }}</strong></div>
-            <div><span>{{ t('preset.restrictedAssistCount') }}</span><strong>{{ summary.restrictedAssistCount }}</strong></div>
-          </div>
+            <h4>{{ t('preset.weather') }}</h4>
+            <dl class="weather">
+              <div><dt>{{ t('preset.ambientTemp') }}</dt><dd>{{ summary.ambientTemp }} °C</dd></div>
+              <div><dt>{{ t('preset.cloudLevel') }}</dt><dd>{{ Math.round(summary.cloudLevel * 100) }}%</dd></div>
+              <div><dt>{{ t('preset.rain') }}</dt><dd>{{ Math.round(summary.rain * 100) }}%</dd></div>
+              <div><dt>{{ t('preset.weatherRandomness') }}</dt><dd>{{ summary.weatherRandomness }}</dd></div>
+            </dl>
 
-          <PresetDiffPanel :diff="comparisonDiff" :title="t('preset.compareCurrent')" />
+            <h4>{{ t('nav.eventRules') }}</h4>
+            <dl class="rules">
+              <div><dt>{{ t('preset.mandatoryPitstopCount') }}</dt><dd>{{ summary.mandatoryPitstopCount }}</dd></div>
+              <div><dt>{{ t('preset.tyreSetCount') }}</dt><dd>{{ summary.tyreSetCount }}</dd></div>
+              <div><dt>{{ t('preset.sectionEntryList') }}</dt><dd>{{ summary.entryCount }} {{ t('common.teams') }}</dd></div>
+              <div><dt>{{ t('preset.bopCount') }}</dt><dd>{{ summary.bopCount }}</dd></div>
+              <div><dt>{{ t('preset.restrictedAssistCount') }}</dt><dd>{{ summary.restrictedAssistCount }}</dd></div>
+              <div><dt>{{ t('assistPage.stabilityTitle') }}</dt><dd>{{ selectedPresetDetails.configs.assistRules.stabilityControlLevelMax }}%</dd></div>
+            </dl>
+          </div>
 
           <div class="detail-actions">
+            <Win11Button variant="ghost" :disabled="busy" @click="openRename">{{ t('preset.renameAction') }}</Win11Button>
+            <Win11Button variant="ghost" class="delete-preset" :disabled="busy" @click="$emit('delete')">{{ t('common.delete') }}</Win11Button>
+            <span class="grow"></span>
             <template v-if="selectedIsActive">
               <Win11Button v-if="isDirty" variant="primary" :loading="busy" @click="$emit('update-active')">
                 {{ t('preset.saveChanges') }}
@@ -90,9 +109,9 @@
               <Win11Button v-if="isDirty" variant="secondary" :disabled="busy" @click="$emit('restore-active')">
                 {{ t('preset.restoreSaved') }}
               </Win11Button>
-              <Win11Button v-else variant="success" disabled>{{ t('preset.currentlyInUse') }}</Win11Button>
+              <Win11Button v-else variant="secondary" disabled>{{ t('preset.currentlyInUse') }}</Win11Button>
             </template>
-            <Win11Button v-else variant="success" :loading="busy" @click="$emit('apply', selectedPresetDetails.name)">
+            <Win11Button v-else variant="primary" :loading="busy" @click="$emit('apply', selectedPresetDetails.name)">
               {{ t('preset.applyPreset') }}
             </Win11Button>
           </div>
@@ -120,19 +139,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { AllConfigs } from '../types/configuration'
+import { computed, ref, watch } from 'vue'
 import { formatTrackName } from '../types/defaults'
 import { getCurrentLanguage, t, currentLanguage } from '../i18n'
 import type { Preset, PresetWithData } from '../utils/presetManager'
-import { buildConfigDiff, summarizeConfig } from '../utils/configDiff'
+import { summarizeConfig } from '../utils/configDiff'
 import { Win11Button, Win11Dialog, Win11Input, Win11Tag } from './win11'
-import PresetDiffPanel from './preset/PresetDiffPanel.vue'
+import '../i18n/presetLocaleExtensions'
 
 const props = defineProps<{
   modelValue: boolean
   presets: Preset[]
-  configs: AllConfigs
   activePresetName: string | null
   selectedPresetName: string | null
   selectedPresetDetails: PresetWithData | null
@@ -155,7 +172,6 @@ const emit = defineEmits<{
 
 const visible = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
 const searchQuery = ref('')
-const showSecondaryMenu = ref(false)
 const renameVisible = ref(false)
 const renameName = ref('')
 const renameDescription = ref('')
@@ -176,10 +192,22 @@ const filteredPresets = computed(() => {
 
 const selectedIsActive = computed(() => props.selectedPresetName === props.activePresetName)
 const summary = computed(() => summarizeConfig(props.selectedPresetDetails!.configs))
-const comparisonDiff = computed(() => buildConfigDiff(props.configs, props.selectedPresetDetails!.configs))
-const weatherSummary = computed(() => {
-  const value = summary.value
-  return `${value.ambientTemp}°C · ☁ ${Math.round(value.cloudLevel * 100)}% · ☂ ${Math.round(value.rain * 100)}% · RNG ${Math.round(value.weatherRandomness * 100)}%`
+const sessions = computed(() => props.selectedPresetDetails?.configs.event.sessions ?? [])
+const totalMinutes = computed(() => sessions.value.reduce((sum, item) => sum + (Number(item.sessionDurationMinutes) || 0), 0))
+const sessionNames = computed(() => ({
+  P: t('sessionTypes.practice'), Q: t('sessionTypes.qualify'), R: t('sessionTypes.race')
+}))
+const days = computed(() => [t('daysOfWeekend.friday'), t('daysOfWeekend.saturday'), t('daysOfWeekend.sunday')])
+
+watch(visible, open => {
+  searchQuery.value = ''
+  if (open) emit('refresh')
+})
+
+// Preview only. Applying a preset still requires an explicit action.
+watch([visible, filteredPresets, () => props.busy], ([open, items, busy]) => {
+  if (!open || busy || !items.length) return
+  if (!items.some(item => item.name === props.selectedPresetName)) emit('select', items[0].name)
 })
 
 function trackLabel(track?: string) {
@@ -193,7 +221,6 @@ function formatDate(value: string) {
 }
 
 function openRename() {
-  showSecondaryMenu.value = false
   renameName.value = props.selectedPresetDetails?.name || ''
   renameDescription.value = props.selectedPresetDetails?.description || ''
   renameVisible.value = true
@@ -204,13 +231,105 @@ function submitRename() {
   emit('rename', { name: renameName.value.trim(), description: renameDescription.value.trim() })
   renameVisible.value = false
 }
-
-function requestDelete() {
-  showSecondaryMenu.value = false
-  emit('delete')
-}
 </script>
 
 <style scoped>
-.manager-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}.manager-toolbar>div{min-width:0}.manager-toolbar strong{display:block;color:var(--win11-text)}.manager-toolbar span{display:block;margin-top:3px;font-size:var(--type-caption);color:var(--win11-text-secondary)}.preset-manager{display:grid;grid-template-columns:300px minmax(0,1fr);height:min(570px,calc(90vh - 150px));border:1px solid var(--win11-border);border-radius:10px;overflow:hidden}.preset-list{display:flex;flex-direction:column;gap:10px;padding:12px;border-right:1px solid var(--win11-border);min-height:0}.preset-list-content{flex:1;overflow:auto}.preset-item{display:block;width:100%;padding:11px;margin-bottom:5px;text-align:left;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--win11-text);cursor:pointer}.preset-item:hover{background:var(--win11-control-hover-bg)}.preset-item.selected{background:var(--win11-control-bg);border-color:var(--win11-accent)}.preset-item.active:not(.selected){border-left:3px solid #258c5b}.preset-name-row{display:flex;align-items:center;justify-content:space-between;gap:7px}.preset-name-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.preset-tags{display:flex;gap:5px;margin-top:7px}.preset-tags span{max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 6px;border-radius:4px;background:var(--win11-surface);font-size:var(--type-caption);color:var(--win11-text-secondary)}.preset-item small{display:block;margin-top:6px;color:var(--win11-text-secondary)}.preset-empty,.detail-state{display:flex;min-height:180px;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;color:var(--win11-text-secondary)}.preset-empty strong,.detail-state strong{color:var(--win11-text)}.preset-empty span,.detail-state span{font-size:var(--type-caption)}.preset-detail{min-width:0;overflow:auto;padding:17px}.detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.detail-heading>div:first-child{min-width:0}.detail-heading span{font-size:var(--type-caption);font-weight:var(--weight-emphasis);color:var(--win11-accent)}.detail-heading h3{margin:3px 0 0;overflow-wrap:anywhere;color:var(--win11-text)}.detail-heading p{margin:6px 0 0;color:var(--win11-text-secondary)}.secondary-menu-wrap{position:relative}.secondary-menu{position:absolute;right:0;top:34px;z-index:5;min-width:130px;padding:5px;border:1px solid var(--win11-border);border-radius:8px;background:var(--win11-surface);box-shadow:var(--win11-shadow-dialog)}.secondary-menu button{display:block;width:100%;padding:7px 9px;border:0;border-radius:5px;text-align:left;background:transparent;color:var(--win11-text);cursor:pointer}.secondary-menu button:hover{background:var(--win11-control-hover-bg)}.secondary-menu button.danger{color:#d13438}.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:15px 0}.summary-grid>div{min-width:0;padding:8px 9px;border:1px solid var(--win11-border);border-radius:7px;background:var(--win11-control-bg)}.summary-grid .wide{grid-column:span 2}.summary-grid span{display:block;font-size:var(--type-caption);color:var(--win11-text-secondary)}.summary-grid strong{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--type-caption);color:var(--win11-text)}.detail-actions{display:flex;gap:9px;margin-top:14px}.rename-form{display:flex;flex-direction:column;gap:8px}.rename-form label{margin-top:8px;font-weight:var(--weight-emphasis);color:var(--win11-text)}.win11-textarea{width:100%;padding:10px 12px;color:var(--win11-text);background:var(--win11-control-bg);border:1px solid var(--win11-border);border-radius:6px;resize:vertical;outline:none}@media(max-width:720px){.manager-toolbar{align-items:flex-start;flex-direction:column}.preset-manager{grid-template-columns:1fr;height:min(680px,calc(90vh - 180px));overflow:auto}.preset-list{max-height:270px;border-right:0;border-bottom:1px solid var(--win11-border)}.preset-detail{overflow:visible}.summary-grid{grid-template-columns:1fr 1fr}.summary-grid .wide{grid-column:1/-1}}
+.manager-toolbar, .preset-name-row, .detail-heading, .detail-actions, .schedule-title, .race-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.manager-toolbar, .preset-name-row, .schedule-title { justify-content: space-between; }
+.manager-toolbar { margin-bottom: 16px; }
+.manager-toolbar span, small, .preset-tags, .detail-state span, p, dt, li span {
+  color: var(--win11-text-secondary);
+  font-size: var(--type-caption);
+}
+.manager-toolbar span { display: block; margin-top: 3px; }
+.preset-manager {
+  --accent: color-mix(in srgb, var(--win11-accent) 65%, var(--win11-text));
+  display: grid;
+  grid-template-columns: 29% minmax(0, 1fr);
+  height: min(606px, calc(90vh - 175px));
+  min-height: 300px;
+  border: 1px solid var(--win11-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+:global(.light) .preset-manager { --accent: var(--win11-accent); }
+.preset-list, .preset-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.preset-list {
+  background: color-mix(in srgb, var(--win11-bg) 58%, var(--win11-surface));
+  border-right: 1px solid var(--win11-border);
+  padding: 12px;
+  gap: 10px;
+}
+.preset-list-content, .detail-scroll { overflow: auto; flex: 1; }
+.preset-item {
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 7px;
+  margin-bottom: 4px;
+}
+.preset-item:hover { background: var(--win11-control-bg); }
+.preset-item.selected {
+  background: color-mix(in srgb, var(--win11-accent) 13%, var(--win11-surface));
+  box-shadow: inset 3px 0 var(--win11-accent);
+}
+.preset-name-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-tags { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 1px; overflow-wrap: anywhere; }
+.detail-scroll { padding: 18px 22px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.detail-state { display: grid; place-content: center; gap: 6px; text-align: center; flex: 1; }
+h3 { font-size: var(--type-heading); font-weight: 600; }
+h4 { font-weight: 600; }
+p { margin-top: 5px; white-space: pre-line; }
+.detail-heading, .race-line, .detail-actions { flex-wrap: wrap; }
+.race-line {
+  margin: 14px 0 18px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--win11-accent) 10%, var(--win11-surface));
+  border-radius: 7px;
+}
+.race-line strong { font-size: var(--type-section); }
+.race-line b, .schedule-title span { color: var(--accent); }
+.race-line span { margin-left: auto; }
+.schedule-title span { font-size: var(--type-caption); }
+ol { margin-top: 6px; }
+li {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr .5fr .8fr;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--win11-border);
+}
+li b { text-align: right; }
+.detail-scroll > h4 { margin: 17px 0 8px; }
+dl { display: grid; gap: 8px 18px; }
+.weather { grid-template-columns: repeat(4, 1fr); }
+.rules { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 24px; }
+.rules div { display: flex; gap: 8px; justify-content: space-between; align-items: center; border-top: 1px solid var(--win11-border); padding: 7px 0; }
+dd { font-weight: 600; }
+.detail-actions { padding: 12px; border-top: 1px solid var(--win11-border); gap: 6px; }
+.detail-actions .delete-preset { color: rgb(var(--win11-error-text-rgb)); }
+.rename-form { display: grid; gap: 8px; }
+.win11-textarea { padding: 10px; background: var(--win11-control-bg); border-radius: 6px; resize: vertical; }
+@media(max-width: 820px) {
+  .weather { grid-template-columns: repeat(2, 1fr); }
+  .rules { grid-template-columns: 1fr; }
+  .detail-scroll { padding: 14px; }
+  .manager-toolbar { flex-wrap: wrap; }
+}
+@media(max-width: 680px) {
+  .preset-manager { grid-template-columns: 1fr; grid-template-rows: 148px auto; height: auto; max-height: none; }
+  .preset-list { border-right: 0; border-bottom: 1px solid var(--win11-border); }
+  .detail-scroll { flex: auto; }
+  .preset-detail { min-height: 140px; }
+  li { grid-template-columns: 1fr 1fr; }
+}
 </style>

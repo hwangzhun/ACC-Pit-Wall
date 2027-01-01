@@ -185,7 +185,7 @@ export function buildConfigDiff(before: AllConfigs, after: AllConfigs): ConfigDi
 }
 
 export function summarizeConfig(configs: AllConfigs): PresetConfigSummary {
-  const assistValues = Object.values(configs.assistRules)
+  const assists = Object.entries(configs.assistRules)
   return {
     track: configs.event.track,
     carGroup: configs.settings.carGroup,
@@ -199,7 +199,7 @@ export function summarizeConfig(configs: AllConfigs): PresetConfigSummary {
     mandatoryPitstopCount: configs.eventRules.mandatoryPitstopCount,
     tyreSetCount: configs.eventRules.tyreSetCount,
     bopCount: configs.bop.entries.length,
-    restrictedAssistCount: assistValues.filter(value => Number(value) > 0).length
+    restrictedAssistCount: assists.filter(([key, value]) => key.startsWith('disable') && Number(value) === 1).length
   }
 }
 

@@ -253,7 +253,7 @@ fn legacy_database_and_reconciliation() -> anyhow::Result<()> {
     assert!(cmd(d, "init").status()?.success());
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?,
-        3
+        4
     );
     let role = || db.query_row("SELECT role FROM devices", [], |r| r.get::<_, String>(0));
     assert_eq!(role()?, "viewer");
@@ -296,5 +296,112 @@ fn legacy_database_and_reconciliation() -> anyhow::Result<()> {
         db.query_row("SELECT count(*) FROM jobs", [], |r| r.get::<_, usize>(0))?,
         2
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn reusable_invitations() -> anyhow::Result<()> {
+    let data = tempfile::tempdir()?;
+    let root = tempfile::tempdir()?;
+    let d = data.path();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .port();
+    assert!(cmd(d, "init").status()?.success());
+    let start = || {
+        Server(
+            cmd(d, "serve")
+                .arg(root.path())
+                .arg(format!("127.0.0.1:{port}"))
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let server = start();
+    let bundle = pair(d);
+    let (cert, code) = bundle.split_once('.').unwrap();
+    let new = |token: String| Client::new("127.0.0.1", port, cert, token);
+    let anon = new(String::new()).await?;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let owner = new(anon.pair(code).await?["token"].as_str().unwrap().into()).await?;
+    let create = |role: &str, quota: i32| json!({"action":"create","name":"team","role":role,"ttl":0,"quota":quota});
+    assert!(owner
+        .submit("invites", "i", &create("owner", 0))
+        .await
+        .is_err());
+    let id = owner.submit("invites", "i", &create("viewer", 0)).await?["id"].clone();
+    let op = |action: &str| json!({"id":id,"action":action});
+    let copy = op("copy");
+    let key = owner.submit("invites", "i", &copy).await?["code"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let a = anon.pair_named(&key, "Laptop").await?;
+    let viewer = new(a["token"].as_str().unwrap().into()).await?;
+    assert_eq!(viewer.get("status").await?["role"], "viewer");
+    assert!(viewer.get("invites").await.is_err());
+    assert!(viewer.submit("invites", "i", &copy).await.is_err());
+    assert_eq!(owner.get("devices").await?[1]["name"], "Laptop");
+    owner.submit("invites", "i", &op("pause")).await?;
+    assert!(anon.pair(&key).await.is_err());
+    viewer.get("status").await?;
+    owner.submit("invites", "i", &op("resume")).await?;
+    drop(server);
+    let _server = start();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(owner.submit("invites", "i", &copy).await?["code"], key);
+    let b = anon.pair(&key).await?;
+    assert_ne!(a["token"], b["token"]);
+    assert_eq!(owner.get("invites").await?[0]["uses"], 2);
+    for path in ["invites", "devices", "audit"] {
+        assert!(!owner.get(path).await?.to_string().contains(&key));
+    }
+    owner.submit("invites", "i", &op("rotate")).await?;
+    assert!(anon.pair(&key).await.is_err());
+    let rotated = owner.submit("invites", "i", &copy).await?;
+    anon.pair(rotated["code"].as_str().unwrap()).await?;
+    owner.submit("invites", "i", &op("revoke")).await?;
+    assert!(anon.pair(rotated["code"].as_str().unwrap()).await.is_err());
+    viewer.get("status").await?;
+    owner.submit("invites", "i", &op("revokeDevices")).await?;
+    assert!(viewer.get("status").await.is_err());
+    let limited = owner.submit("invites", "i", &create("admin", 1)).await?;
+    let shared = owner
+        .submit("invites", "i", &json!({"action":"copy","id":limited["id"]}))
+        .await?;
+    let code = shared["code"].as_str().unwrap();
+    let (x, y) = tokio::join!(anon.pair(code), anon.pair(code));
+    assert_ne!(x.is_ok(), y.is_ok());
+    let admin = new(x.or(y)?["token"].as_str().unwrap().into()).await?;
+    assert_eq!(admin.get("status").await?["role"], "admin");
+    assert!(admin
+        .submit("invites", "i", &create("viewer", 0))
+        .await
+        .is_err());
+    let timed = owner
+        .submit(
+            "invites",
+            "i",
+            &json!({"action":"create","name":"short","ttl":60,"quota":0,"role":"viewer"}),
+        )
+        .await?;
+    let short = owner
+        .submit("invites", "i", &json!({"action":"copy","id":timed["id"]}))
+        .await?;
+    let db = rusqlite::Connection::open(d.join("agent.db"))?;
+    db.execute(
+        "UPDATE invites SET expires=unixepoch() WHERE id=?1",
+        [timed["id"].as_str().unwrap()],
+    )?;
+    assert!(anon.pair(short["code"].as_str().unwrap()).await.is_err());
+    let fresh = owner.submit("invites", "i", &create("viewer", 0)).await?;
+    let active = owner
+        .submit("invites", "i", &json!({"action":"copy","id":fresh["id"]}))
+        .await?;
+    let active = active["code"].as_str().unwrap();
+    anon.pair(active).await?;
+    assert!(cmd(d, "reset-devices").status()?.success());
+    assert!(anon.pair(active).await.is_err());
+    assert!(owner.get("invites").await.is_err());
     Ok(())
 }

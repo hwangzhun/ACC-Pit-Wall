@@ -1,5 +1,6 @@
 // configuration.json - 网络端口配置
 export interface Configuration {
+  publicIP?: string
   udpPort: number
   tcpPort: number
   maxConnections: number
@@ -34,6 +35,7 @@ export interface Settings {
 
 // event.json - 赛事和天气配置
 export interface Event {
+  metaData?: string
   ambientTemp: number
   cloudLevel: number
   configVersion: number

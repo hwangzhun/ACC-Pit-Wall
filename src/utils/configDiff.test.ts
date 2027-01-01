@@ -60,6 +60,14 @@ describe('configuration differences', () => {
     expect(diff.highlights.find(item => item.key === 'passwords')?.sensitive).toBe(true)
   })
 
+  it('counts disabled aids separately from the stability limit', () => {
+    const configs = makeConfigs()
+    expect(summarizeConfig(configs).restrictedAssistCount).toBe(0)
+    configs.assistRules.stabilityControlLevelMax = 50
+    configs.assistRules.disableIdealLine = 1
+    expect(summarizeConfig(configs).restrictedAssistCount).toBe(1)
+  })
+
   it('summarizes sessions and list counts', () => {
     const configs = makeConfigs()
     configs.event.sessions = [

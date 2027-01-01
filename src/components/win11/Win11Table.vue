@@ -1,6 +1,6 @@
 <template>
   <div class="win11-table-wrapper">
-    <div class="win11-table" :style="{ height: height }">
+    <div class="win11-table" :style="{ height, '--table-width': minTableWidth }">
       <div class="win11-table-header">
         <div class="win11-table-row win11-table-row--header">
           <div v-if="showSelection" class="win11-table-cell win11-table-cell--selection">
@@ -86,6 +86,7 @@ interface Column {
   width?: string
   minWidth?: string
   sortable?: boolean
+  sortValue?: (row: any) => string | number
 }
 
 const props = withDefaults(defineProps<{
@@ -124,6 +125,13 @@ function cellStyle(column: Column): Record<string, string> {
   return { flex: '1 1 auto' }
 }
 
+// Use one scroll container so the sticky header follows horizontal scrolling.
+const minTableWidth = computed(() => {
+  const widths = props.columns.map(column => column.width || column.minWidth || '0px')
+  if (props.showSelection) widths.push('3rem')
+  return widths.length ? `calc(${widths.join(' + ')})` : '0px'
+})
+
 const isAllSelected = computed(() => {
   return props.data.length > 0 && props.data.every(row => isSelected(row))
 })
@@ -135,9 +143,11 @@ const isIndeterminate = computed(() => {
 const sortedData = computed(() => {
   if (!sortKey.value) return props.data
   
+  const key = sortKey.value
+  const sortValue = props.columns.find(column => column.key === key)?.sortValue
   return [...props.data].sort((a, b) => {
-    const aVal = a[sortKey.value!]
-    const bVal = b[sortKey.value!]
+    const aVal = sortValue ? sortValue(a) : a[key]
+    const bVal = sortValue ? sortValue(b) : b[key]
     
     if (aVal === bVal) return 0
     if (aVal == null) return 1
@@ -225,21 +235,23 @@ defineExpose({ clearSelection })
 .win11-table {
   @apply flex flex-col;
   @apply min-w-0;
-  @apply overflow-hidden;
+  @apply overflow-auto;
 }
 
 .win11-table-header {
-  @apply flex-shrink-0;
+  @apply flex-shrink-0 sticky top-0 z-10;
   @apply border-b border-win11-border;
   @apply bg-win11-control-bg;
 }
 
 .win11-table-body {
-  @apply flex-1 min-h-0 overflow-x-auto overflow-y-auto;
+  @apply shrink-0;
 }
 
 .win11-table-row {
-  @apply flex items-center min-w-0;
+  @apply flex items-center;
+  width: 100%;
+  min-width: var(--table-width);
   @apply border-b border-win11-border;
   @apply transition-colors duration-150;
 }
@@ -262,11 +274,11 @@ defineExpose({ clearSelection })
 
 .win11-table-row.is-current {
   @apply bg-win11-control-bg;
-  @apply border-l-2 border-l-win11-accent;
+  box-shadow: inset 2px 0 var(--win11-accent);
 }
 
 .win11-table-cell {
-  @apply px-4 py-3;
+  @apply px-3 py-2.5;
   @apply text-sm text-win11-text;
   @apply min-w-0 shrink overflow-hidden;
 }

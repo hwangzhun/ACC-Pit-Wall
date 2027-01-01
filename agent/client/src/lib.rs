@@ -70,9 +70,17 @@ impl Client {
         Ok(r.json().await?)
     }
     pub async fn pair(&self, code: &str) -> Result<Value> {
+        self.pair_named(code, "").await
+    }
+    pub async fn pair_named(&self, code: &str, name: &str) -> Result<Value> {
         let v = Self::response(self.http.get(self.url("health"))).await?;
         ensure!(v["version"] == VERSION, "API version mismatch");
-        Self::response(self.http.post(self.url("pair")).json(&json!({"code":code}))).await
+        Self::response(
+            self.http
+                .post(self.url("pair"))
+                .json(&json!({"code":code,"name":name})),
+        )
+        .await
     }
     pub async fn get(&self, path: &str) -> Result<Value> {
         Self::response(self.http.get(self.url(path)).bearer_auth(&self.token)).await
@@ -90,6 +98,13 @@ impl Client {
                 .json(v),
         )
         .await
+    }
+    pub async fn update_agent(&self, release: Vec<u8>) -> Result<Value> {
+        Self::response(
+            self.http.post(self.url("agent/update"))
+                .bearer_auth(&self.token)
+                .body(release),
+        ).await
     }
     pub async fn upload(&self, bytes: &[u8], progress: impl Fn(usize)) -> Result<()> {
         ensure!(

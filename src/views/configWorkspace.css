@@ -1,0 +1,89 @@
+/* Only the configuration tabs use this layout. The Agent stays mounted beside it. */
+.config-workspace {
+  container-type: inline-size;
+  max-width: 1320px;
+  margin-inline: auto;
+  --config-accent: color-mix(in srgb, var(--win11-accent) 64%, var(--win11-text));
+}
+.light .config-workspace { --config-accent: var(--win11-accent); }
+
+.config-stack, .config-pair, .config-fields, .config-switches {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.config-pair, .config-switches, .config-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.config-switches { gap: 0 32px; }
+.config-fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.config-fields.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.config-fields + .config-fields, .config-fields + .config-switches { margin-top: 18px; }
+
+.config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.config-field > label { font-weight: 500; }
+@supports (grid-template-rows: subgrid) {
+  .config-fields > .config-field {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+    align-content: start;
+    align-items: end;
+  }
+  .config-field > :last-child { align-self: start; }
+}
+.config-field .win11-hint, .config-caption {
+  font-size: var(--type-caption);
+  color: var(--win11-text-secondary);
+  line-height: 1.5;
+}
+.config-field :is(.win11-input, .win11-select-trigger):not(:focus, .is-open, .error) {
+  border-color: var(--win11-border);
+}
+.config-section .win11-select-trigger > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.config-section .win11-select-trigger svg { flex-shrink: 0; }
+
+.config-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.config-actions .win11-button__text { display: inline-flex; align-items: center; gap: 7px; }
+.config-status {
+  color: var(--config-accent);
+  background: color-mix(in srgb, var(--win11-accent) 11%, transparent);
+  padding: 4px 10px;
+  font-size: var(--type-caption);
+  font-weight: var(--weight-emphasis);
+  border-radius: 6px;
+}
+.config-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--win11-text-secondary);
+  padding: 44px 16px;
+}
+.config-empty strong { font-size: var(--type-section); color: var(--win11-text); }
+
+@container (max-width: 790px) {
+  .config-fields.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 670px) {
+  .config-pair, .config-switches { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 620px) {
+  .config-fields, .config-fields.three, .config-fields.four { grid-template-columns: minmax(0, 1fr); }
+}

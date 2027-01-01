@@ -1,13 +1,25 @@
+import { agentStorage } from '../utils/agentStorage'
 import { ref } from 'vue'
 
-export const agentBanner = ref({ online: false, name: '', stopped: false, degraded: false })
+export const agentBanner = ref({ status: 'offline' as 'offline' | 'connecting' | 'online' | 'error', label: '', name: '', stopped: false, degraded: false })
 export function permanentError(e: string) {
   return /HTTP_(401|403|404|426)|CERTIFICATE|CREDENTIAL|API version mismatch/.test(e)
 }
 export function message(e: string, zh: boolean) {
   const entries: [RegExp, string, string][] = [
+    [/UPDATE_MODE/, '升级条件已变化，请重新连接并核对 Agent 版本。','Update conditions changed. Reconnect and check the Agent version.'],
+    [/SSH_WRONG_AGENT/, 'SSH 目标与已配对的 Agent 证书不一致，已取消升级。','The SSH target does not match the paired Agent certificate. Upgrade cancelled.'],
+    [/SSH_ROLLED_BACK/, '升级未完成，已恢复原 Agent 和数据。','Upgrade failed. The previous Agent and its data have been restored.'],
+    [/SSH_ROLLBACK_FAILED/, '自动恢复失败，请在服务器检查 Agent 服务和升级备份。','Recovery failed. Check the Agent service and backup on the server.'],
+    [/SSH_UPGRADE_FAILED/, 'Agent 升级未完成，请核对服务状态和版本。','Agent upgrade did not finish. Check the service and version.'],
+    [/UPDATE_VERSION/, '版本已变化，请重新连接后核对版本。','Version changed. Reconnect and check the installed version.'],
+    [/UPDATE_SIGNATURE/, '更新包签名缺失或无效，请使用完整的签名更新包。','Missing or invalid update signature. Use a signed release.'],
+    [/UPDATE_RUNNING/, '请等赛事结束并停止 ACC Server 后再升级。','Stop ACC Server after the race before upgrading.'],
+    [/UPGRADE_STATUS/, '未能确认升级结果，请重新连接并核对版本。','Upgrade could not be verified. Reconnect and check the Agent version.'],
     [/BOOTSTRAP_PAIR/, 'SSH 步骤已完成，配对失败。检查 Agent 端口、防火墙和版本，确认后可再次通过 SSH 配对。', 'SSH finished. Check the Agent port, firewall and version, then retry pairing.'],
-    [/SSH_KEY_CHANGED/, 'SSH 主机指纹已变化，已在发送密码前中止。请向管理员核实服务器身份。', 'SSH host key changed. No password was sent. Verify the host with your administrator.'],
+    [/SSH_KEY_CHANGED/, 'SSH 主机指纹已变化，已在登录前中止。请向管理员核实服务器身份。', 'SSH host key changed. Sign-in stopped. Verify the host with your administrator.'],
+    [/SSH_KEY_UNAVAILABLE/, '所选密钥已不可用。请检查本机 ssh-agent 并刷新密钥。', 'The selected key is unavailable. Check your local ssh-agent and refresh the key list.'],
+    [/SSH_KEY_REJECTED/, 'SSH 密钥认证未通过，请确认管理员账号和服务器授权的密钥。', 'SSH key authentication failed. Check the administrator account and authorized key.'],
     [/SSH_AUTH|SSH_NEED_ADMIN/, '请检查 SSH 密码和 Windows 管理员权限。', 'Check the SSH password and Windows administrator rights.'],
     [/SSH_ROOT|SSH_BAD_ROOT|SSH_EXISTING_PATH/, '请核对 ACC 专用目录和 Agent 端口。已有服务需使用原目录和端口。', 'Check the ACC directory and Agent port. Existing services must match.'],
     [/SSH_ACC_RUNNING/, '检测到 ACC 正在运行，请在赛事结束并停服后部署。', 'ACC is running. Wait for the event to finish and stop ACC first.'],
@@ -23,8 +35,8 @@ export function message(e: string, zh: boolean) {
     [/SSH_DATA_INCOMPLETE/, 'Agent 证书与私钥不完整。请从同一份备份恢复，不要删除数据库。', 'Agent certificate or private key is missing. Restore the pair from the same backup. Keep the database.'],
     [/SSH_AGENT_COPY/, '无法写入 Agent 程序，请检查文件占用及安全软件记录。', 'Cannot copy the Agent executable. Check file locks and security software.'],
     [/SSH_INIT/, 'Agent 数据库或证书初始化失败，请检查 ProgramData 下的 ACCPitWallAgent 目录。', 'Agent database or certificate setup failed. Check ACCPitWallAgent under ProgramData.'],
-    [/SSH_EXTRACT/, 'ACC 专服文件解压失败，请检查系统盘空间和目标目录权限。', 'ACC extraction failed. Check disk space and folder permissions.'],
-    [/SSH_ACC_REGISTER/, 'ACC 服务注册失败，请查看专服目录中的 ACCServerService.wrapper.log。', 'ACC service registration failed. Check ACCServerService.wrapper.log.'],
+    [/SSH_EXTRACT/, 'ACC Server 文件解压失败，请检查系统盘空间和目标目录权限。', 'ACC extraction failed. Check disk space and folder permissions.'],
+    [/SSH_ACC_REGISTER/, 'ACC 服务注册失败，请查看 ACC Server 目录中的 ACCServerService.wrapper.log。', 'ACC service registration failed. Check ACCServerService.wrapper.log.'],
     [/SSH_AGENT_REGISTER/, 'Agent 服务注册失败，请查看 Agent 目录中的 PitWallService.wrapper.log。', 'Agent registration failed. Check PitWallService.wrapper.log.'],
     [/SSH_(ACC|AGENT)_ACCOUNT/, '无法配置 Windows 虚拟服务账户，请检查服务状态和系统策略。', 'Could not configure the Windows virtual service account. Check service state and system policy.'],
     [/SSH_(DATA|AGENT|ACC|SERVICE)_ACL/, '无法设置服务或目录权限，请核对技术信息中的阶段和系统错误码。', 'Service or folder permissions failed. See technical details for the stage and system code.'],
@@ -43,9 +55,10 @@ export function message(e: string, zh: boolean) {
     [/HTTP_426|API version mismatch/, '通信协议不兼容，请同步更新客户端和 Agent。', 'Protocol mismatch. Update both applications.'],
     [/HTTP_404/, '未找到目标，请检查版本或刷新列表。', 'Resource missing. Refresh the list or check versions.'],
     [/HTTP_5\d\d/, 'Agent 内部错误，请查看服务器日志。', 'Agent error. Check the server logs.'],
-    [/service timeout|early server exit|previous configuration restored/, '专服启动或停止未完成，请核对服务状态、配置和日志。', 'Check service state, settings and logs.'],
+    [/service timeout|early server exit|previous configuration restored/, 'ACC Server 启动或停止未完成，请核对服务状态、配置和日志。', 'Check service state, settings and logs.'],
     [/HTTP_423|busy/, '服务器正在执行其他任务，请稍后再试。', 'Agent busy. Try later.'],
     [/HTTP_409/, '任务或上传进度冲突，请重新核对。', 'Task or upload conflict. Check current state.'],
+    [/invalid or expired pairing|inactive invite/, '配对信息无效、已暂停、已撤销、已过期或次数已用完，请联系赛事总监。', 'Invalid, paused, revoked, expired or exhausted invitation. Contact the Race Director.'],
     [/pairing|HTTP_400/, '配对信息或请求无效，请检查输入。', 'Invalid pairing or request. Check input.'],
     [/NETWORK|elapsed|disconnect|connection/i, '通信中断，请核对连接与任务状态。', 'Connection lost. Check connection and job status.']
   ]
@@ -56,15 +69,15 @@ export function message(e: string, zh: boolean) {
 export interface Task { id: string; op: string; revision: string; digest: string }
 export function taskKey(device: string) { return 'pitwall.pending.' + device }
 export function loadTask(device: string): Task | null {
-  return JSON.parse(localStorage.getItem(taskKey(device)) || 'null')
+  return JSON.parse(agentStorage().getItem(taskKey(device)) || 'null')
 }
 export function retainTask(device: string, task: Task) {
   const previous = loadTask(device)
   if (previous && previous.id !== task.id) throw Error('Unresolved job')
-  localStorage.setItem(taskKey(device), JSON.stringify(task))
+  agentStorage().setItem(taskKey(device), JSON.stringify(task))
 }
 export function completeTask(device: string, task: string, result: string) {
   if (!['done', 'failed', 'acknowledged'].includes(result) || loadTask(device)?.id !== task) return false
-  localStorage.removeItem(taskKey(device))
+  agentStorage().removeItem(taskKey(device))
   return true
 }

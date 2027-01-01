@@ -27,7 +27,7 @@ export function isSteamIdTooLong(raw: string | undefined | null): boolean {
 
 /**
  * 规范为 entrylist 格式：大写 S + 17 位数字。
- * 用户可只填数字或带 s/S 前缀；含空格等非数字字符会去掉后再判断位数。
+ * 用户可只填数字或带 s/S 前缀；允许空格，保留其他无效字符以便报错。
  * 无法得到恰好 17 位数字时返回 trim 后的原文，便于校验报错。
  */
 export function normalizeSteamId(raw: string): string {
@@ -37,8 +37,8 @@ export function normalizeSteamId(raw: string): string {
   if (/^[sS]/.test(body)) {
     body = body.slice(1).trim()
   }
-  const digits = body.replace(/\D/g, '')
-  if (digits.length === STEAM_ID_DIGIT_LEN) {
+  const digits = body.replace(/\s/g, '')
+  if (/^\d{17}$/.test(digits)) {
     return 'S' + digits
   }
   return t

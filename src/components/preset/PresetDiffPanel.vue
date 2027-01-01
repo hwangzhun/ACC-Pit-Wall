@@ -24,12 +24,20 @@
         </span>
       </div>
     </div>
+    <details v-if="diff.changes.some(i=>['entryList','eventRules','bop'].includes(i.section))" class="mt-2">
+      <summary class="cursor-pointer">{{tr('查看名单、赛事规则及 BoP 的具体变化','Entry, rule and BoP changes')}}</summary>
+      <div style="max-height:220px;overflow:auto;overflow-wrap:anywhere">
+        <p class="text-xs py-1" v-for="change in diff.changes.filter(i=>['entryList','eventRules','bop'].includes(i.section) && !i.sensitive)" :key="change.path">
+          {{change.path}} · {{JSON.stringify(change.before)??'—'}} → {{JSON.stringify(change.after)??'—'}}
+        </p>
+      </div>
+    </details>
   </div>
 </template>
 
 <script setup lang="ts">
 import { formatTrackName } from '../../types/defaults'
-import { getCurrentLanguage, t, currentLanguage } from '../../i18n'
+import { getCurrentLanguage, t, currentLanguage,tr } from '../../i18n'
 import type { ConfigDiff, ConfigDiffHighlight, ConfigSectionKey } from '../../utils/configDiff'
 import { Win11Tag } from '../win11'
 

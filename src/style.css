@@ -456,3 +456,32 @@
 @media (max-width: 620px) {
   .summary-cards { grid-template-columns: 1fr !important; }
 }
+
+/* Only used when Windows cannot draw a borderless native shadow.
+   Clip at the body so teleported dialogs cannot fill the clear corners. */
+html.soft-frame:not(:has(.win11-titlebar.is-maximized)):not(:fullscreen) {
+  --frame-inset: 10px;
+  --frame-radius: 8px;
+  color-scheme: normal;
+}
+
+html.soft-frame:not(:has(.win11-titlebar.is-maximized)):not(:fullscreen)::before {
+  content: '';
+  position: fixed;
+  inset: var(--frame-inset, 0px);
+  border-radius: var(--frame-radius, 0px);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 22%);
+  pointer-events: none;
+}
+
+html.soft-frame body {
+  margin: var(--frame-inset, 0px);
+  clip-path: inset(0 round var(--frame-radius, 0px));
+}
+
+html.soft-frame body,
+html.soft-frame #app,
+html.soft-frame .win11-app {
+  min-height: 0;
+  height: calc(100vh - 2 * var(--frame-inset, 0px));
+}

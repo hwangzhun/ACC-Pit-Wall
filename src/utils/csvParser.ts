@@ -1,241 +1,187 @@
-import type { EntryList, Entry, Driver } from '../types/configuration'
-import { isValidSteamId, normalizeSteamId, steamIdsEqual } from './steamId'
+import { tr } from '../i18n'
+import { carModelTranslations, driverCategoryTranslations } from '../i18n/mappings'
+import type { EntryList, Entry } from '../types/configuration'
+import { entryIssues } from './configCheck'
 
-export interface ParseResult {
-  success: boolean
-  entryList: EntryList
-  errors: string[]
-  warnings: string[]
-}
-
-export interface CSVRow {
-  playerID: string
-  teamName: string
-  raceNumber: string
-  defaultGridPosition: string
-  firstName: string
-  lastName: string
-  shortName: string
-  overrideDriverInfo: string
-  isServerAdmin: string
-  nationality: string
-  driverCategory: string
-  forcedCarModel: string
-  ballastK: string
-  restrictor: string
-}
-
-const DRIVER_CATEGORY_MAP: Record<string, number> = {
-  '青铜': 0,
-  '白银': 1,
-  '黄金': 2,
-  '白金': 3,
-  '精英': 4,
-  '0': 0,
-  '1': 1,
-  '2': 2,
-  '3': 3,
-  '4': 4
-}
-
-const CAR_MODEL_MAP: Record<string, number> = {
-  '保时捷911 GT3 R (2019)': 82,
-  '法拉利 488 GT3 2018': 3,
-  '兰博基尼 Huracan GT3 EVO': 4,
-  '奥迪 R8 LMS EVO II': 5,
-  '迈凯伦 720S GT3': 6,
-  '阿斯顿马丁 V8 Vantage GT3': 7,
-  '宝马 M6 GT3': 9,
-  '奔驰AMG GT3': 10,
-  '日产 GT-R NISMO GT3 2018': 12,
-  '本田 NSX GT3': 14,
-  '科尔维特 C7.R': 15,
-  '雷克萨斯 RC F GT3': 16,
-  '宝马 M4 GT3': 56
-}
-
-function parseNumber(value: string, defaultValue: number = 0): number {
-  const parsed = parseInt(value.trim(), 10)
-  return isNaN(parsed) ? defaultValue : parsed
-}
-
-function parseDriverCategory(value: string): number {
-  const trimmed = value.trim()
-  return DRIVER_CATEGORY_MAP[trimmed] ?? parseInt(trimmed, 10) ?? 0
-}
-
-function parseCarModel(value: string): number {
-  const trimmed = value.trim()
-  return CAR_MODEL_MAP[trimmed] ?? parseInt(trimmed, 10) ?? -1
-}
-
-function parseCSVLine(line: string): string[] {
-  const result: string[] = []
-  let current = ''
-  let inQuotes = false
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i]
-
-    if (char === '"') {
-      inQuotes = !inQuotes
-    } else if (char === '\t' && !inQuotes) {
-      result.push(current)
-      current = ''
-    } else if (char === ',' && !inQuotes) {
-      result.push(current)
-      current = ''
-    } else {
-      current += char
-    }
-  }
-  result.push(current)
-
-  return result
-}
-
-function parseCSVRow(columns: string[]): CSVRow | null {
-  if (columns.length < 13) {
-    return null
-  }
-
-  return {
-    playerID: columns[0]?.trim() || '',
-    teamName: columns[1]?.trim() || '',
-    raceNumber: columns[2]?.trim() || '0',
-    defaultGridPosition: columns[3]?.trim() || '0',
-    firstName: columns[4]?.trim() || '',
-    lastName: columns[5]?.trim() || '',
-    shortName: columns[6]?.trim() || '',
-    overrideDriverInfo: columns[7]?.trim() || '1',
-    isServerAdmin: columns[8]?.trim() || '0',
-    nationality: columns[9]?.trim() || '0',
-    driverCategory: columns[10]?.trim() || '0',
-    forcedCarModel: columns[11]?.trim() || '-1',
-    ballastK: columns[12]?.trim() || '0',
-    restrictor: columns[13]?.trim() || '0'
-  }
-}
-
-function createDriverFromCSV(row: CSVRow): Driver {
-  const rawId = row.playerID?.trim() || ''
-  return {
-    driverCategory: parseDriverCategory(row.driverCategory),
-    firstName: row.firstName,
-    lastName: row.lastName,
-    playerID: rawId ? normalizeSteamId(rawId) : '',
-    shortName: row.shortName,
-    nationality: parseNumber(row.nationality)
-  }
-}
-
-function createEntryFromTeamKey(teamKey: string, rows: CSVRow[]): Entry {
-  const firstRow = rows[0]
-  
-  return {
-    teamName: teamKey,
-    raceNumber: parseNumber(firstRow.raceNumber),
-    defaultGridPosition: parseNumber(firstRow.defaultGridPosition),
-    ballastKg: parseNumber(firstRow.ballastK),
-    restrictor: parseNumber(firstRow.restrictor),
-    isServerAdmin: parseNumber(firstRow.isServerAdmin, 0),
-    forcedCarModel: parseCarModel(firstRow.forcedCarModel),
-    overrideCarModelForCustomCar: 0,
-    overrideDriverInfo: parseNumber(firstRow.overrideDriverInfo, 1),
-    customCar: '',
-    drivers: rows.map(createDriverFromCSV)
-  }
-}
-
-export function parseCSV(content: string): ParseResult {
-  const errors: string[] = []
-  const warnings: string[] = []
-  const entries: Entry[] = []
-  const teamMap = new Map<string, CSVRow[]>()
-
-  const lines = content.split('\n').filter(line => line.trim())
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim()
-    if (!line) continue
-
-    const columns = parseCSVLine(line)
-    const row = parseCSVRow(columns)
-
-    if (!row) {
-      if (i > 0) {
-        errors.push(`第 ${i + 1} 行：数据列数不足，至少需要13列`)
-      }
-      continue
-    }
-
-    if (!row.lastName) {
-      warnings.push(`第 ${i + 1} 行：车手姓氏为空，跳过`)
-      continue
-    }
-
-    if (!row.teamName) {
-      warnings.push(`第 ${i + 1} 行：车队名称为空，跳过`)
-      continue
-    }
-
-    if (row.playerID.trim() && !isValidSteamId(row.playerID)) {
-      warnings.push(
-        `第 ${i + 1} 行：SteamID 无效（须为 17 位数字，可带 S 前缀），请在名单中修正：${row.playerID}`
+const fields = [
+  'playerID',
+  'teamName',
+  'raceNumber',
+  'defaultGridPosition',
+  'firstName',
+  'lastName',
+  'shortName',
+  'overrideDriverInfo',
+  'isServerAdmin',
+  'nationality',
+  'driverCategory',
+  'forcedCarModel',
+  'ballastKg',
+  'restrictor',
+]
+export const csvTemplate = fields.join(',') + '\r\n'
+const quote = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"'
+export function encodeCSV(list: EntryList) {
+  return (
+    csvTemplate +
+    list.entries
+      .flatMap((e) =>
+        e.drivers.map((d) =>
+          [
+            d.playerID,
+            e.teamName,
+            e.raceNumber ?? -1,
+            e.defaultGridPosition ?? -1,
+            d.firstName,
+            d.lastName,
+            d.shortName,
+            e.overrideDriverInfo ?? 0,
+            e.isServerAdmin ?? 0,
+            d.nationality,
+            d.driverCategory,
+            e.forcedCarModel ?? -1,
+            e.ballastKg ?? 0,
+            e.restrictor ?? 0,
+          ]
+            .map(quote)
+            .join(','),
+        ),
       )
-    }
-
-    if (!teamMap.has(row.teamName)) {
-      teamMap.set(row.teamName, [])
-    }
-    teamMap.get(row.teamName)!.push(row)
-  }
-
-  teamMap.forEach((rows, teamName) => {
-    const entry = createEntryFromTeamKey(teamName, rows)
-    entries.push(entry)
-  })
-
-  return {
-    success: errors.length === 0,
-    entryList: {
-      entries,
-      forceEntryList: 0
-    },
-    errors,
-    warnings
-  }
+      .join('\r\n')
+  )
 }
 
-export function mergeEntryLists(current: EntryList, parsed: EntryList): EntryList {
-  const teamMap = new Map<string, Entry>()
-
-  current.entries.forEach(entry => {
-    if (entry.teamName) {
-      teamMap.set(entry.teamName, entry)
-    }
-  })
-
-  parsed.entries.forEach(entry => {
-    if (entry.teamName && teamMap.has(entry.teamName)) {
-      const existing = teamMap.get(entry.teamName)!
-      entry.drivers.forEach(driver => {
-        const exists = existing.drivers.some(
-          d =>
-            steamIdsEqual(d.playerID, driver.playerID) ||
-            (d.firstName === driver.firstName && d.lastName === driver.lastName)
-        )
-        if (!exists) {
-          existing.drivers.push(driver)
-        }
-      })
-    } else if (entry.teamName) {
-      teamMap.set(entry.teamName, entry)
-    }
-  })
-
-  return {
-    entries: Array.from(teamMap.values()),
-    forceEntryList: current.forceEntryList ?? 0,
+function rows(text: string) {
+  const data: string[][] = []
+  let quoted = false,
+    row: string[] = [],
+    cell = ''
+  const delimiter = text.split('\n', 1)[0].includes('\t') ? '\t' : ','
+  for (let i = 0; i <= text.length; i++) {
+    const ch = text[i] ?? '\n'
+    if (ch === '"') {
+      if (quoted && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else quoted = !quoted
+    } else if (!quoted && (ch === delimiter || ch === '\n')) {
+      row.push(cell.trim())
+      cell = ''
+      if (ch === '\n') {
+        data.push(row)
+        row = []
+      }
+    } else if (ch !== '\r') cell += ch
   }
+  if (quoted) throw Error(tr('引号未闭合', 'Unclosed quotation mark'))
+  return data
+}
+const key = (s: string) => s.toLowerCase().replace(/[\s-]/g, '')
+function names(map: typeof carModelTranslations) {
+  const out = new Map<string, number>()
+  for (const [id, pair] of Object.entries(map))
+    for (const label of [pair.zh, pair.en]) out.set(key(label), Number(id))
+  return out
+}
+const cars = names(carModelTranslations),
+  levels = names(driverCategoryTranslations)
+levels.set('铂金', 3)
+for (const [id, alias] of [
+  [31, '奥迪 R8 LMS EVO II'],
+  [22, '迈凯伦 720S GT3'],
+  [23, '保时捷911 GT3 R (2019)'],
+  [20, '阿斯顿马丁 V8 Vantage GT3'],
+  [16, '兰博基尼 Huracan GT3 EVO'],
+  [1, '奔驰AMG GT3'],
+  [2, '法拉利 488 GT3 2018'],
+] as const)
+  cars.set(key(alias), id)
+
+export function parseCSV(content: string) {
+  const errors: string[] = [],
+    warnings: string[] = []
+  const entries: Entry[] = [],
+    teams = new Map<string, Entry>()
+  const entryList = { entries, forceEntryList: 0 }
+  const lines = rows(content.replace(/^\uFEFF/, ''))
+  let columns = fields,
+    first = true
+  for (const [i, row] of lines.entries()) {
+    if (row.length === 1 && !row[0]) continue
+    const prefix = tr('第 ' + (i + 1) + ' 行', 'Row ' + (i + 1)) + ' · '
+    if (first) {
+      first = false
+      const headers = row.map((s) => s.split('(')[0].trim().toLowerCase())
+      if (headers.includes('playerid') || headers.includes('racenumber')) {
+        columns = headers.map((name) => fields.find((f) => f.toLowerCase() === name) ?? '')
+        if (
+          columns.includes('') ||
+          new Set(columns).size !== columns.length ||
+          !fields.slice(0, 13).every((f) => columns.includes(f))
+        ) {
+          errors.push(
+            prefix + tr('表头不符合模板，请下载 14 列模板', 'Invalid header. Download the 14-column template.'),
+          )
+          break
+        }
+        continue
+      }
+    }
+    if (row.length !== columns.length && !(columns === fields && row.length === 13)) {
+      errors.push(prefix + tr('列数不匹配，请使用标准模板', 'Column count mismatch. Use the CSV template.'))
+      continue
+    }
+    const r: Record<string, string> = Object.fromEntries(columns.map((f, j) => [f, row[j] ?? '']))
+    function number(field: string, fallback: number, map?: Map<string, number>) {
+      const raw = r[field]
+      if (!raw) return fallback
+      const value = map?.get(key(raw)) ?? (/^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN)
+      if (!Number.isFinite(value)) throw Error(field + ' · ' + tr('无法识别', 'Unrecognized value'))
+      return value
+    }
+    try {
+      if (!/^s?\d{17}$/i.test(r.playerID)) throw Error(tr('请填写有效 Steam64 ID', 'Enter a valid Steam64 ID'))
+      const driver = {
+        playerID: 'S' + r.playerID.slice(-17),
+        firstName: r.firstName,
+        lastName: r.lastName,
+        shortName: r.shortName,
+        driverCategory: number('driverCategory', 0, levels),
+        nationality: number('nationality', 0),
+      }
+      const e: Entry = {
+        teamName: r.teamName,
+        raceNumber: number('raceNumber', -1),
+        defaultGridPosition: number('defaultGridPosition', -1),
+        overrideDriverInfo: number('overrideDriverInfo', 0),
+        isServerAdmin: number('isServerAdmin', 0),
+        forcedCarModel: number('forcedCarModel', -1, cars),
+        ballastKg: number('ballastKg', 0),
+        restrictor: number('restrictor', 0),
+        customCar: '',
+        overrideCarModelForCustomCar: 1,
+        drivers: [driver],
+      }
+      const bad = entryIssues({ entries: [e], forceEntryList: 0 }).find((x) => !x.warning)
+      if (bad) throw Error(bad.message)
+      const teamKey = JSON.stringify([e.teamName, e.raceNumber, !e.teamName && e.raceNumber === -1 ? i : null])
+      const existing = teams.get(teamKey)
+      if (existing) {
+        if (JSON.stringify({ ...existing, drivers: [] }) !== JSON.stringify({ ...e, drivers: [] }))
+          throw Error(tr('同车数据冲突，请核对车号及车辆设置', 'Conflicting settings for the same car'))
+        existing.drivers.push(driver)
+      } else {
+        if (e.teamName && entries.some((x) => x.teamName === e.teamName))
+          warnings.push(prefix + tr('同名不同车号，已分车', 'Same team with different numbers, kept separate'))
+        teams.set(teamKey, e)
+        entries.push(e)
+      }
+    } catch (err) {
+      errors.push(prefix + (err as Error).message)
+    }
+  }
+  if (!entries.length && !errors.length)
+    errors.push(tr('没有有效车手，保留现有名单', 'No valid drivers. Current list preserved.'))
+  for (const issue of entryIssues(entryList)) (issue.warning ? warnings : errors).push(issue.message)
+  return { success: errors.length === 0, entryList, errors, warnings }
 }

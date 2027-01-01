@@ -1,5 +1,5 @@
 <template>
-  <div class="win11-titlebar">
+  <div class="win11-titlebar" :class="{ 'is-maximized': isMaximized }">
     <div class="win11-titlebar-left" data-tauri-drag-region>
       <img :src="logoImg" alt="Logo" class="win11-titlebar-logo" />
       <span class="win11-titlebar-title">ACC Pitwall</span>
@@ -12,7 +12,7 @@
       <button
         class="win11-titlebar-btn"
         @click="minimize"
-        title="最小化"
+        :title="tr('最小化','Minimize')"
       >
         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
@@ -22,7 +22,7 @@
       <button
         class="win11-titlebar-btn"
         @click="toggleMaximize"
-        :title="isMaximized ? '还原' : '全屏'"
+        :title="isMaximized ? tr('还原','Restore') : tr('最大化','Maximize')"
       >
         <svg v-if="isMaximized" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 4H6a2 2 0 00-2 2v2m0 8v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m0 8v2a2 2 0 01-2 2h-2" />
@@ -35,7 +35,7 @@
       <button
         class="win11-titlebar-btn close"
         @click="close"
-        title="关闭"
+        :title="tr('关闭','Close')"
       >
         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from "../i18n"
 import { ref, onMounted } from 'vue'
 import logoImg from '../assets/logo.png'
 

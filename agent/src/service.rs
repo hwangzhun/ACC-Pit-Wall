@@ -181,7 +181,7 @@ fn simulated_service_recovery() -> Result<()> {
             },
         )
     };
-    let mut cfg = json!({"configuration":{"tcpPort":9232,"udpPort":9231},"settings":{"serverName":"one"},"event":{"track":"monza","sessions":[]},"eventRules":{},"assistRules":{},"entryList":{"entries":[]},"bop":{"entries":[]}});
+    let mut cfg = json!({"configuration":{"tcpPort":9232,"udpPort":9231},"settings":{"serverName":"one"},"event":{"track":"monza","sessions":[{"sessionType":"P","sessionDurationMinutes":10}]},"eventRules":{},"assistRules":{},"entryList":{"entries":[]},"bop":{"entries":[]}});
     call("config", &cfg)?;
     call("start", &Value::Null)?;
     cfg["settings"]["serverName"] = json!("two");

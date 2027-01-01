@@ -25,7 +25,7 @@ if ($existing -and $existing.State -ne 'Stopped') {
   if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $entry[0]) -Algorithm SHA256).Hash -ne $entry[1]) { throw 'CHECKSUM' }
  }
  $listen=if ($peer.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetworkV6) {'::'} else {'0.0.0.0'}
- & "$PSScriptRoot\Install.ps1" -Root $Root -Port $Port -Listen $listen -RemoteAddress $peer.ToString() -ProvisionACC | Out-Null
+ & "$PSScriptRoot\Install.ps1" -Root $Root -Port $Port -Listen $listen -ProvisionACC | Out-Null
 }
 # Also allow the previously shipped 1.1.0 builds for pairing. Never replace a running service.
 $allowed=@($AgentHash)

@@ -1,3 +1,4 @@
+import { getCarClass } from '../components/bop/utils'
 import type { BopEntry } from '../types/configuration'
 import { getCarModelName } from '../data/mappings'
 import { TRACKS } from '../types/defaults'
@@ -189,12 +190,12 @@ export function transformLfmApiData(apiData: LfmApiResponse): BopEntry[] {
       if (!Array.isArray(carList)) return
 
       carList.forEach(car => {
-        // API 返回的 car_model 直接是 ACC 车型 ID
+        if(!Number.isSafeInteger(car?.car_model)||car.car_model<0) return
         entries.push({
           track: normalizedTrack,
           carModel: car.car_model,
           ballastKg: car.ballast,
-          restrictor: clampAccBopRestrictor(car.restrictor)
+          restrictor: Number(car.restrictor)
         })
       })
     })
@@ -560,7 +561,7 @@ export function transformLfmBop(lfmData: any): BopEntry[] {
                 track: normalizedTrack,
                 carModel: carModelId,
                 ballastKg: Number(car.ballast || car.ballastKg || 0),
-                restrictor: clampAccBopRestrictor(car.restrictor ?? 0)
+                restrictor: Number(car.restrictor ?? 0)
               })
             }
           })
@@ -571,12 +572,12 @@ export function transformLfmBop(lfmData: any): BopEntry[] {
     // 兼容旧格式
     Object.keys(lfmData).forEach(key => {
       const item = lfmData[key]
-      if (item.track && item.carModel !== undefined) {
+      if (item.track && Number.isSafeInteger(item.carModel)) {
         entries.push({
           track: normalizeTrackName(item.track),
           carModel: Number(item.carModel),
           ballastKg: Number(item.ballastKg || 0),
-          restrictor: clampAccBopRestrictor(item.restrictor ?? 0)
+          restrictor: Number(item.restrictor ?? 0)
         })
       }
     })
@@ -586,14 +587,7 @@ export function transformLfmBop(lfmData: any): BopEntry[] {
 }
 
 // 赛车规格类型
-export type CarClass = 'GT3' | 'GT4' | 'GT2'
-
-// 各规格的车型 ID 范围
-export const carClassRanges: Record<CarClass, { min: number; max: number }> = {
-  GT3: { min: 0, max: 36 },
-  GT4: { min: 50, max: 61 },
-  GT2: { min: 80, max: 86 }
-}
+export type CarClass = 'GT3' | 'GT4' | 'GT2' | 'GTC' | 'TCX'
 
 // LFM 车型默认 BOP 值 (用于生成示例数据)
 const defaultBopValues: Record<string, { restrictor: number; ballast: number }> = {
@@ -622,13 +616,10 @@ export function generateSampleBopData(
       ? tracks
       : [tracks]
 
-  // 获取对应规格的车型 ID 范围
-  const classRange = carClassRanges[carClass]
-
   // 筛选对应规格的车型
   const classCars = Object.keys(lfmCarNameToId).filter(key => {
     const id = lfmCarNameToId[key]
-    return id >= classRange.min && id <= classRange.max
+    return getCarClass(id)===carClass
   })
 
   // 为每个赛道和每辆车生成 BOP 条目

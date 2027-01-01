@@ -7,9 +7,11 @@
       :disabled="disabled"
       @click="toggleDropdown"
     >
-      <span :class="{ 'text-win11-text-secondary': !selectedOption }">
-        {{ selectedOption?.label || placeholder || '请选择...' }}
-      </span>
+      <slot name="trigger">
+        <span :class="{ 'text-win11-text-secondary': !selectedOption }">
+          {{ selectedOption?.label || placeholder || t('common.pleaseSelect') }}
+        </span>
+      </slot>
       <svg class="w-4 h-4 opacity-50" :class="{ 'rotate-180': isOpen }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
       </svg>
@@ -36,7 +38,7 @@
             :class="{ 'selected': option.value === modelValue }"
             @click="selectOption(option)"
           >
-            {{ option.label }}
+            <slot name="option" :option="option">{{ option.label }}</slot>
           </div>
         </template>
         <div v-if="filteredOptions.length === 0" class="win11-select-empty">
@@ -55,6 +57,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { t } from '../../i18n'
 
 interface Option {
+  searchText?: string
   value: string | number
   label: string
 }
@@ -113,7 +116,7 @@ const filteredOptions = computed(() => {
   if (!searchQuery.value) return flatOptions.value
   const query = searchQuery.value.toLowerCase()
   return flatOptions.value.filter(opt => 
-    opt.label.toLowerCase().includes(query)
+    (opt.searchText ?? opt.label).toLowerCase().includes(query)
   )
 })
 
@@ -123,7 +126,7 @@ const filteredGroups = computed((): OptionGroup[] => {
   return groups.value
     .map(group => ({
       ...group,
-      options: group.options.filter(opt => opt.label.toLowerCase().includes(query))
+      options: group.options.filter(opt => (opt.searchText ?? opt.label).toLowerCase().includes(query))
     }))
     .filter(group => group.options.length > 0)
 })

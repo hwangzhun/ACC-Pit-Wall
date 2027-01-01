@@ -1,23 +1,13 @@
 <template>
   <div class="entry-table-view">
-    <div v-if="selectedRows.length > 0" class="batch-action-bar">
-      <span class="batch-info">
-        {{ t('common.selected').replace('{count}', selectedRows.length.toString()) }}
-      </span>
-      <Win11Button variant="danger" size="small" @click="emit('batch-delete')">
-        {{ t('common.deleteCount').replace('{count}', selectedRows.length.toString()) }}
-      </Win11Button>
-      <Win11Button variant="secondary" size="small" @click="selectedRows = []">
-        {{ t('common.cancel') }}
-      </Win11Button>
-    </div>
     <Win11Table
       :data="entries"
       :columns="columns"
-      :row-key="(row: Entry) => `${row.teamName}-${row.raceNumber}-${row.defaultGridPosition}`"
+      :row-key="row => entries.indexOf(row as Entry)"
       show-selection
       v-model:selected="selectedRows"
-      height="calc(100vh - 400px)"
+      :show-footer="false"
+      height="max(280px, calc(100vh - 505px))"
     >
       <!-- 车号列 -->
       <template #cell-raceNumber="{ row }">
@@ -26,12 +16,12 @@
 
       <!-- 车队名列 -->
       <template #cell-teamName="{ row }">
-        <div class="team-name-text">{{ row.teamName || t('common.unnamedTeam') }}</div>
+        <div class="team-name-text" :title="row.teamName">{{ row.teamName || t('common.unnamedTeam') }}</div>
       </template>
 
       <!-- 车型列 -->
       <template #cell-carModel="{ row }">
-        <span v-if="row.forcedCarModel > -1" class="car-model-text">
+        <span v-if="row.forcedCarModel > -1" class="car-model-text" :title="getCarLocalizedName(row.forcedCarModel)">
           {{ getCarLocalizedName(row.forcedCarModel) }}
         </span>
         <span v-else class="car-model-text text-win11-text-secondary">—</span>
@@ -52,7 +42,7 @@
             :class="{ 'has-issue': !isDriverHealthy(asEntry(row), idx) }"
           >
             <span :class="['category-dot', `cat-${driver.driverCategory}`]" />
-            <span class="driver-name">{{ driver.firstName }} {{ driver.lastName }}</span>
+            <span class="driver-name">{{[driver.firstName, driver.lastName].filter(Boolean).join(' ') || driver.playerID}}</span>
           </div>
           <span v-if="row.drivers.length > 2" class="more-drivers">
             +{{ row.drivers.length - 2 }}
@@ -107,44 +97,36 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Entry } from '../../types/configuration'
 import { t } from '../../i18n'
-import { isValidSteamId } from '../../utils/steamId'
-import { Win11Table, Win11Button } from '../win11'
+import { entryIssues } from '../../utils/configCheck'
+import { Win11Table } from '../win11'
 import { getCarLocalizedName } from '../../i18n/mappings'
 
 const { entries } = defineProps<{
   entries: Entry[]
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   'edit': [entry: Entry]
   'delete': [entry: Entry]
-  'batch-delete': []
 }>()
 
 const selectedRows = defineModel<Entry[]>('selected', { default: () => [] })
 
-const columns = [
+const columns = computed(() => [
   { key: 'raceNumber', label: t('form.raceNumber'), width: '80px', sortable: true },
-  { key: 'teamName', label: t('form.teamName'), minWidth: '180px', sortable: true },
-  { key: 'carModel', label: t('form.carModel') || 'Car Model', minWidth: '200px', sortable: true },
-  { key: 'driverCount', label: t('common.drivers'), width: '80px', sortable: true },
-  { key: 'primaryDriver', label: t('common.primaryDriver') || 'Primary Driver', minWidth: '200px' },
+  { key: 'teamName', label: t('form.teamName'), minWidth: '135px', sortable: true },
+  { key: 'carModel', label: t('form.carModel') || 'Car Model', minWidth: '150px', sortable: true, sortValue: (row: Entry) => getCarLocalizedName(row.forcedCarModel) },
+  { key: 'driverCount', label: t('common.drivers'), width: '85px', sortable: true, sortValue: (row: Entry) => row.drivers.length },
+  { key: 'primaryDriver', label: t('common.primaryDriver') || 'Primary Driver', minWidth: '150px' },
   { key: 'healthStatus', label: t('common.status') || 'Status', width: '100px' },
   { key: 'actions', label: t('common.operation'), width: '100px' }
-]
+])
 
 function entryHealthIssues(entry: Entry): string[] {
-  const issues: string[] = []
-  if (!entry.teamName?.trim()) issues.push('teamName-empty')
-  if (entry.raceNumber <= 0) issues.push('raceNumber-zero')
-  if (entry.drivers.length === 0) issues.push('no-drivers')
-  entry.drivers.forEach((d, i) => {
-    if (!d.lastName?.trim()) issues.push(`driver-${i}-empty-name`)
-    if (d.playerID && !isValidSteamId(d.playerID)) issues.push(`driver-${i}-invalid-steamid`)
-  })
-  return issues
+  return entryIssues({forceEntryList:0,entries:[entry]}).map(i=>i.message)
 }
 
 function asEntry(row: Record<string, any>): Entry {
@@ -152,7 +134,7 @@ function asEntry(row: Record<string, any>): Entry {
 }
 
 function isDriverHealthy(entry: Entry, index: number): boolean {
-  return !entryHealthIssues(entry).some(i => i.startsWith(`driver-${index}`))
+  return /^S\d{17}$/.test(entry.drivers[index].playerID) && (!entry.overrideDriverInfo || !!entry.drivers[index].lastName)
 }
 
 </script>
@@ -162,17 +144,9 @@ function isDriverHealthy(entry: Entry, index: number): boolean {
   @apply w-full;
 }
 
-.batch-action-bar {
-  @apply flex items-center gap-3 px-3 py-2 mb-2 rounded-md;
-  @apply bg-win11-accent/10 border border-win11-accent/20;
-}
-
-.batch-info {
-  @apply text-sm text-win11-text font-medium flex-1;
-}
-
 .race-number-cell {
-  @apply font-mono font-bold text-win11-accent;
+  @apply font-mono font-bold;
+  color: var(--config-accent);
 }
 
 .team-name-text {
@@ -189,7 +163,8 @@ function isDriverHealthy(entry: Entry, index: number): boolean {
 }
 
 .primary-driver-cell {
-  @apply flex flex-nowrap items-center gap-1 min-w-0 overflow-hidden;
+  @apply flex flex-wrap items-center gap-1 min-w-0;
+  overflow-wrap: anywhere;
 }
 
 .driver-chip {
@@ -202,13 +177,13 @@ function isDriverHealthy(entry: Entry, index: number): boolean {
 }
 
 .category-dot {
-  @apply w-2 h-2 rounded-full;
+  @apply w-2 h-2 rounded-full shrink-0;
 }
 
-.category-dot.cat-0 { @apply bg-yellow-400; }
-.category-dot.cat-1 { @apply bg-yellow-300; }
-.category-dot.cat-2 { @apply bg-gray-400; }
-.category-dot.cat-3 { @apply bg-amber-500; }
+.category-dot.cat-3 { @apply bg-yellow-400; }
+.category-dot.cat-2 { @apply bg-yellow-300; }
+.category-dot.cat-1 { @apply bg-gray-400; }
+.category-dot.cat-0 { @apply bg-amber-500; }
 
 .driver-name {
   @apply text-xs;
@@ -236,12 +211,12 @@ function isDriverHealthy(entry: Entry, index: number): boolean {
 
 .win11-icon-btn {
   @apply w-8 h-8 rounded-md flex items-center justify-center;
-  @apply text-win11-icon hover:text-win11-text hover:bg-win11-surface-hover;
+  @apply text-win11-text-secondary hover:text-win11-text hover:bg-win11-surface-hover;
   @apply transition-all duration-200;
 }
 
 .win11-icon-btn.danger {
-  @apply text-win11-icon hover:text-red-500 hover:bg-red-500/10;
+  @apply text-win11-text-secondary hover:text-red-500 hover:bg-red-500/10;
 }
 
 .win11-empty-state {

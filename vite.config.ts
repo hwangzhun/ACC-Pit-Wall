@@ -24,9 +24,14 @@ function normalizeRepositoryUrl(repo: typeof pkg.repository): string {
   return u.replace(/\.git$/i, '')
 }
 
+const agentVersion = readFileSync(resolve(__dirname, 'agent/Cargo.toml'), 'utf8')
+  .match(/^version\s*=\s*"([^"]+)"/m)?.[1]
+if (!agentVersion) throw Error('Missing embedded Agent version')
+
 export default defineConfig({
   plugins: [vue()],
   define: {
+    __AGENT_VERSION__: JSON.stringify(agentVersion),
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_AUTHOR__: JSON.stringify(typeof pkg.author === 'string' ? pkg.author.trim() : ''),
     __APP_REPO_URL__: JSON.stringify(normalizeRepositoryUrl(pkg.repository))
