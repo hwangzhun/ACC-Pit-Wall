@@ -6,6 +6,9 @@ const props = defineProps<{
 }>()
 
 const icons: Record<string, any> = {
+  TimingIcon: () => h('svg', { viewBox: '0 0 24 24', 'stroke-width': 1.6, stroke: 'currentColor', fill: 'none', 'stroke-linecap':'round' }, [
+    h('circle', { cx: 12, cy: 14, r: 8 }), h('path', { d: 'M10 2h4M12 2v4M18 8l2-2M12 14l3-4' })
+  ]),
   SettingsIcon: () => h('svg', {
     xmlns: 'http://www.w3.org/2000/svg',
     fill: 'none',

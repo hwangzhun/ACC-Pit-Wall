@@ -6,7 +6,7 @@ if [[ -n ${CARGO_TARGET_DIR:-} ]]; then
  export CARGO_TARGET_DIR="$(realpath -m "$CARGO_TARGET_DIR")"
 fi
 desktop=${CARGO_TARGET_DIR:-src-tauri/target}/$target/release
-out=agent/target/delivery-beta6
+out=agent/target/delivery-3.1-beta7
 mkdir -p "$out"
 if [[ ${1:-} != --package-only ]]; then
  npm ci
@@ -26,14 +26,14 @@ for pattern in ["index-*.js", "index-*.css"]:
     asset, = Path("dist/assets").glob(pattern)
     if asset.name.encode() not in exe:
         raise SystemExit(f"Rebuild desktop with current {asset}")
-for item in [sys.argv[2], "agent/windows/Bootstrap.ps1", "agent/windows/Install.ps1","src-tauri/resources/WinSW-x64.exe"]:
+for item in [sys.argv[2], "agent/windows/Bootstrap.ps1", "agent/windows/Install.ps1","agent/windows/Upgrade.ps1","src-tauri/resources/WinSW-x64.exe"]:
     if Path(item).read_bytes() not in exe:
         raise SystemExit(f"Rebuild desktop with current {item}")
 if hashlib.sha256(Path("acc-server.zip").read_bytes()).hexdigest() not in Path("agent/protocol.rs").read_text():
     raise SystemExit("ACC package mismatch")
 PY
-artifact=PitWall-Desktop-3.0.0-beta.6-Windows-x64.zip
-zip -j -q -FS "$out/$artifact" "$desktop/acc-pitwall.exe" "$loader" "agent/target/$target/release/PitWallSoak.exe" acc-server.zip agent/SDK.md agent/broadcast_probe.py agent/README.md agent/VERIFICATION.md agent/BETA2-REVIEW.md agent/windows/Soak.ps1 agent/windows/Check-PitWall.cmd LICENSE src-tauri/resources/LICENSE-WinSW.txt
+artifact=PitWall-Desktop-3.1.0-beta.7-Windows-x64.zip
+zip -j -q -FS "$out/$artifact" "$desktop/acc-pitwall.exe" "$loader" "agent/target/$target/release/PitWallSoak.exe" acc-server.zip agent/SDK.md agent/broadcast_probe.py agent/README.md agent/VERIFICATION.md agent/BETA2-REVIEW.md agent/windows/Soak.ps1 agent/windows/Check-PitWall.cmd agent/windows/Check-SSH-Login.cmd agent/windows/Check-Live-Timing.cmd agent/windows/Watch-Live-Timing.cmd LICENSE src-tauri/resources/LICENSE-WinSW.txt
 cd "$out"
 unzip -tq "$artifact"
 sha256sum "$artifact" > SHA256SUMS

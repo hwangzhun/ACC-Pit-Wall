@@ -4,12 +4,13 @@ version = 4
 
 [[package]]
 name = "acc-pitwall"
-version = "3.0.0-beta.6"
+version = "3.1.0-beta.7"
 dependencies = [
  "base64 0.22.1",
  "chrono",
  "dirs 5.0.1",
  "keyring",
+ "libssh2-sys",
  "pitwall-client",
  "reqwest 0.12.28",
  "serde",

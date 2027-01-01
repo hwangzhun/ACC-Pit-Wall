@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { ask } from '@tauri-apps/plugin-dialog'
-import { Win11Button, Win11Card, Win11Divider, Win11Input, Win11Select } from '../win11'
+import { Win11Alert, Win11Button, Win11Card, Win11Divider, Win11Input, Win11Select } from '../win11'
 import TechIcons from '../TechIcons.vue'
 import AgentError from './AgentError.vue'
 import { tr, type Profile } from './agentDisplay'
@@ -15,6 +15,14 @@ const manual = ref(false)
 const sshPort = ref(22), username = ref('Administrator'), password = ref('')
 const root = ref('C:\\ACC_Server')
 const stage = ref('')
+const changedKey = ref<{ key: string; previous: string; observed: string }>()
+const consoleKey = ref('')
+const verified = computed(() => consoleKey.value.trim() === changedKey.value?.observed)
+function clearReview() {
+  changedKey.value = undefined
+  consoleKey.value = ''
+}
+watch([host, sshPort, manual], clearReview)
 const steps = computed<Record<string,string>>(() => ({
   identity: tr('读取 SSH 主机指纹','Reading SSH host key'),
   login: tr('验证 SSH 管理员账户','Authenticating SSH administrator'),
@@ -27,7 +35,8 @@ const steps = computed<Record<string,string>>(() => ({
 }))
 const validPort = (value:number) => Number.isInteger(value) && value > 0 && value <= 65535
 const canSetup = computed(() => host.value.trim() && username.value.trim() && password.value &&
-  root.value.trim() && validPort(port.value) && validPort(sshPort.value) && port.value !== sshPort.value)
+  root.value.trim() && validPort(port.value) && validPort(sshPort.value) && port.value !== sshPort.value &&
+  (!changedKey.value || verified.value))
 
 const canPair = computed(() => host.value.trim() && bundle.value.trim() && validPort(port.value))
 function useProfile(p: Profile) {
@@ -48,15 +57,31 @@ async function setup() {
   try {
     const fingerprint = await invoke<string>('agent_ssh_identity',{host:address,port:ssh})
     const pinned = localStorage.getItem(key)
-    if (pinned && fingerprint !== pinned) throw Error('SSH_KEY_CHANGED ' + fingerprint)
+    const review = changedKey.value
+    if (pinned && fingerprint !== pinned) {
+      if (review?.key !== key || review.previous !== pinned || review.observed !== fingerprint || !verified.value) {
+        changedKey.value = { key, previous: pinned, observed: fingerprint }
+        consoleKey.value = ''
+        await nextTick()
+        document.getElementById('ssh-console-key')?.scrollIntoView({ block: 'center' })
+        return
+      }
+    } else if (review) {
+      clearReview()
+      throw Error('SSH_KEY_CHANGED')
+    }
     const question = [
-      tr('请从可信渠道核对 SSH 主机指纹后再继续。','Verify this SSH host key through a trusted channel before continuing.'),
+      review
+        ? tr('确认已通过可信控制台核实新指纹？配对成功后仅更新此地址和 SSH 端口的记录。','Verified the new key through a trusted console? Only this host and SSH port will be updated after pairing.')
+        : tr('请从可信渠道核对 SSH 主机指纹后再继续。','Verify this SSH host key through a trusted channel before continuing.'),
       address + ':' + ssh, fingerprint, '',
       tr('将部署到','Deploy to') + ' ' + root.value.trim(),
       tr('首次安装仅放行当前 SSH 来源地址访问 Agent 端口','A fresh installation allows the SSH source IP on Agent port') + ' ' + port.value,
       tr('保留已有 ACC 和配置，不启动比赛。现有未用配对码将失效。','Existing ACC and settings are preserved. No race will start. Unused pairing codes expire.')
     ].join('\n')
-    if (!await ask(question,{title:tr('确认 SSH 首次部署','Confirm SSH deployment')})) return
+    const title = review ? tr('确认更换 SSH 主机指纹','Confirm SSH host key change') : tr('确认 SSH 首次部署','Confirm SSH deployment')
+    if (!await ask(question,{title})) return
+    if (localStorage.getItem(key) !== pinned) throw Error('SSH_KEY_CHANGED')
     stage.value = 'login'
     const events = new Channel<string>()
     events.onmessage = value => { stage.value = value }
@@ -66,9 +91,12 @@ async function setup() {
     },events})
     password.value = ''
     const profile = await request
-    localStorage.setItem(key, fingerprint)
+    if (localStorage.getItem(key) === pinned) localStorage.setItem(key, fingerprint)
     useProfile(profile)
-  } catch (e) { error.value = String(e) }
+  } catch (e) {
+    error.value = String(e)
+    if (error.value.includes('SSH_KEY_CHANGED')) clearReview()
+  }
   finally { password.value = busy.value = stage.value = '' }
 }
 async function pair() {
@@ -159,13 +187,30 @@ async function pair() {
         </div>
       </div>
       <Win11Divider class="my-0" />
+      <section v-if="changedKey" class="key-review">
+        <Win11Alert type="warning" role="alert" :title="tr('SSH 主机指纹已变化，配对成功后才更新记录','SSH host key changed. The saved key is updated only after pairing.')">
+          {{ tr('重装系统可能会更换主机密钥。请通过可信控制台在服务器上运行 Check-PitWall.cmd，核对 SSH 主机指纹。无法确认时请取消。','A reinstall can change host keys. Run Check-PitWall.cmd on the server through a trusted console to verify the key. Cancel if unsure.') }}
+        </Win11Alert>
+        <dl>
+          <dt>{{ tr('服务器','Server') }}</dt><dd>{{ host.trim() }} · SSH {{ sshPort }}</dd>
+          <dt>{{ tr('已保存','Saved') }}</dt><dd>{{ changedKey.previous }}</dd>
+          <dt>{{ tr('本次连接','Received') }}</dt><dd>{{ changedKey.observed }}</dd>
+        </dl>
+        <label for="ssh-console-key">{{ tr('粘贴服务器控制台显示的完整 SHA256 指纹','Paste the full SHA256 fingerprint from the server console') }}</label>
+        <Win11Input id="ssh-console-key" v-model="consoleKey" placeholder="SHA256:…" autocomplete="off"
+          :error="consoleKey.trim() && !verified ? tr('指纹不一致，请停止部署并核对地址和端口。','Mismatch. Stop and check the host and port.') : ''" />
+      </section>
       <AgentError :error="error" />
       <div class="actions">
         <p v-if="stage" role="status">{{ steps[stage] }}</p>
+        <p v-else-if="changedKey" role="status">{{ verified
+          ? tr('指纹一致。请重新输入 SSH 密码，确认后部署。','Keys match. Re-enter the SSH password and confirm deployment.')
+          : tr('请从服务器控制台复制指纹，勿复制本页的值。','Copy the key from the server console, not this page.') }}</p>
         <p v-else-if="manual">{{ tr('配对信息仅可使用一次，5 分钟内有效。请通过可信渠道获取。', 'Get the single-use bundle from a trusted source. It expires in five minutes.') }}</p>
         <p v-else>{{ tr('已有专服请先停服。核对主机指纹后才会发送密码，客户端不保存密码。', 'Stop ACC first. The password is sent only after host key verification and is never saved.') }}</p>
+        <Win11Button v-if="changedKey" variant="secondary" @click="clearReview(); password = ''">{{ tr('取消验证','Cancel verification') }}</Win11Button>
         <Win11Button v-if="manual" :loading="busy === 'pair'" :disabled="!canPair" @click="pair">{{ tr('验证并配对','Verify and pair') }}</Win11Button>
-        <Win11Button v-else :loading="busy === 'setup'" :disabled="!canSetup" @click="setup">{{ tr('部署并配对','Deploy and pair') }}</Win11Button>
+        <Win11Button v-else :loading="busy === 'setup'" :disabled="!canSetup" @click="setup">{{ changedKey ? tr('重新验证并部署','Verify and deploy') : tr('部署并配对','Deploy and pair') }}</Win11Button>
       </div>
     </fieldset>
   </Win11Card>
@@ -210,6 +255,10 @@ async function pair() {
 .fields { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(130px, .5fr); }
 .fields label { display: block; margin-bottom: 6px; }
 .wide { grid-column: 1 / -1; }
+.key-review { display: grid; gap: 10px; min-width: 0; }
+.key-review dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 16px; }
+.key-review dt { color: var(--win11-text-secondary); }
+.key-review dd { font-family: monospace; overflow-wrap: anywhere; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .actions p { flex: 1 1 250px; }
 .actions p[role=status] { color: var(--win11-text); }

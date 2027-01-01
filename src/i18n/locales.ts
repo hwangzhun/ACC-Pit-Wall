@@ -195,6 +195,7 @@ export const translations = {
       driverQualification: '车手准入标准',
       raceBehavior: '赛事行为设置',
       // Configuration
+      diagnosticsPort: '本机天气 UDP 端口',
       udpPort: 'UDP端口',
       tcpPort: 'TCP端口',
       maxConnections: '最大连接数',
@@ -439,6 +440,7 @@ export const translations = {
       visibility: '服务器可见性',
       publicLobby: '公开大厅',
       privateServer: '未注册公开大厅',
+      diagnosticsHint: '仅本机使用，建议 19732。留空保留服务器原值，0 关闭。请避开游戏端口，重启专服生效。',
       udpHint: '用于游戏实时数据传输的 UDP 端口',
       tcpHint: '用于服务器控制连接的 TCP 端口',
       connectionsHint: '服务器允许的最大并发连接数',
@@ -882,6 +884,7 @@ export const translations = {
       driverQualification: 'Driver Qualification Standards',
       raceBehavior: 'Race Behavior Settings',
       // Configuration
+      diagnosticsPort: 'Local weather UDP port',
       udpPort: 'UDP Port',
       tcpPort: 'TCP Port',
       maxConnections: 'Max Connections',
@@ -1094,6 +1097,7 @@ export const translations = {
       visibility: 'Server visibility',
       publicLobby: 'Public lobby',
       privateServer: 'Not listed publicly',
+      diagnosticsHint: 'Loopback only. Try 19732. Blank keeps the existing port, 0 disables. Avoid game ports. Restart ACC to apply.',
       udpHint: 'UDP port used for real-time game data',
       tcpHint: 'TCP port used for server control connections',
       connectionsHint: 'Maximum concurrent connections accepted by the server',

@@ -1,0 +1,476 @@
+.timing {
+  --purple: #c899ff;
+  --green: #66dc97;
+  --blue: #62b9ff;
+  --red: #ff8186;
+  --line: 1px solid var(--win11-border);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--win11-text);
+  container-type: inline-size;
+}
+:global(.light .timing) {
+  --purple: #832ace;
+  --green: #087537;
+  --blue: #0064b8;
+  --red: #c12232;
+}
+.timing :deep(button),
+select,
+input {
+  font: inherit;
+  font-size: 13px;
+  border: var(--line);
+  background: var(--win11-control-bg);
+  color: var(--win11-text);
+  padding: 0 10px;
+  border-radius: 6px;
+  height: 31px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.timing :deep(button) {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.timing :deep(button:hover),
+.standings tbody tr:hover {
+  background: var(--win11-control-hover-bg);
+}
+.timing :deep(button:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+.timing :deep(button[aria-pressed='true']),
+.current,
+.pinned {
+  color: var(--blue);
+  background: rgb(var(--win11-accent-rgb) / 0.13);
+}
+input {
+  width: 172px;
+}
+select {
+  max-width: 180px;
+  text-overflow: ellipsis;
+}
+select:first-child {
+  max-width: 270px;
+}
+:deep(small),
+.muted {
+  color: var(--win11-text-secondary);
+  font-size: 12px;
+}
+:deep(.purple) {
+  color: var(--purple);
+}
+:deep(.green) {
+  color: var(--green);
+}
+:deep(.invalid) {
+  color: var(--red);
+}
+.slab {
+  background: var(--win11-surface);
+  border: var(--line);
+  border-radius: 9px;
+}
+.tools,
+.filters,
+.foot,
+.bar,
+.pins {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tools,
+.summary,
+.weather,
+.events,
+.pins,
+.note {
+  flex-shrink: 0;
+}
+.fill {
+  flex: 1;
+}
+.tools {
+  transition: opacity 0.2s;
+}
+.indicator {
+  font-size: 13px;
+  font-weight: 600;
+  margin-right: 6px;
+}
+.wordmark {
+  letter-spacing: 0.12em;
+  margin-right: 12px;
+  font-size: 15px;
+}
+.summary {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(160px, 1.6fr) repeat(4, 1fr);
+  align-items: center;
+  overflow: hidden;
+  padding: 14px 0 12px;
+  row-gap: 10px;
+}
+.summary > div {
+  padding: 0 16px;
+  min-width: 0;
+}
+.summary > div:not(:first-child) {
+  border-left: var(--line);
+}
+.summary small,
+.summary b,
+.circuit h3 {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.summary b,
+.circuit h3,
+.empty h3 {
+  font-size: clamp(18px, 2cqw, 29px);
+  line-height: 1.35;
+  font-weight: 600;
+}
+.summary b {
+  margin-top: 4px;
+  letter-spacing: -0.015em;
+}
+.summary:has(> div:nth-child(3):last-child) {
+  grid-template-columns: 2fr 1fr 1fr;
+}
+.circuit small:first-child {
+  color: var(--blue);
+  font-weight: 600;
+}
+.schedule {
+  display: flex;
+  grid-column: 1/-1;
+  gap: 7px;
+  white-space: nowrap;
+  overflow: auto;
+}
+.schedule span {
+  font-size: 12px;
+  line-height: 1.8;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--win11-text-secondary);
+}
+.schedule .current {
+  color: var(--blue);
+}
+.summary .progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0;
+  background: var(--win11-border);
+  height: 3px;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+.board {
+  flex: 1;
+  min-height: 130px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.filters {
+  padding: 10px 13px;
+}
+.filters select {
+  max-width: 155px;
+}
+.scroll {
+  overflow-anchor: none;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+table {
+  width: 100%;
+  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 35px;
+  font-weight: 500;
+  background: var(--win11-control-bg);
+  color: var(--win11-text-secondary);
+  font-size: 12px;
+}
+th,
+td {
+  padding: 0 10px;
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+td {
+  height: 42px;
+  border-bottom: var(--line);
+}
+.compact td {
+  height: 32px;
+}
+.left {
+  text-align: left;
+}
+th:first-child,
+td:first-child {
+  text-align: center;
+}
+th:last-child,
+td:last-child {
+  padding-right: 17px;
+}
+.standings td:first-child,
+.standings .name {
+  font-weight: 600;
+}
+.standings td:nth-child(2),
+.standings th:nth-child(2) {
+  text-align: center;
+}
+.standings tbody tr {
+  cursor: pointer;
+}
+.standings td.current-sector { color: var(--win11-accent); font-weight: 600; }
+.standings td b {
+  display: inline-block;
+  min-width: 40px;
+  background: var(--win11-control-bg);
+  border-radius: 4px;
+  font-weight: 600;
+  padding: 2px 6px;
+}
+.standings .car {
+  max-width: 142px;
+}
+.standings .name,
+.team {
+  max-width: 130px;
+}
+.standings td span.green,
+.standings td span.purple {
+  animation: highlight 1.5s ease-out;
+}
+@keyframes highlight {
+  from {
+    background-color: rgb(var(--win11-accent-rgb) / 0.28);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.rank-move {
+  transition: transform 0.22s ease;
+}
+.pinned td:first-child {
+  box-shadow: inset 3px 0 var(--blue);
+}
+.pins {
+  overflow: auto;
+  flex-wrap: nowrap;
+}
+.pins button {
+  color: var(--blue);
+}
+.foot .delay {
+  color: rgb(var(--win11-warning-text-rgb));
+  font-weight: 600;
+}
+.foot {
+  border-top: var(--line);
+  padding: 7px 14px;
+  justify-content: space-between;
+}
+.events {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 7px 12px;
+  overflow: hidden;
+}
+.event-list {
+  max-height: 140px;
+  overflow: auto;
+  flex: 1;
+  font-size: 13px;
+  line-height: 31px;
+}
+.event-list small {
+  padding-right: 14px;
+}
+.empty {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  text-align: center;
+  padding: 16px;
+}
+.empty p,
+.nothing {
+  color: var(--win11-text-secondary);
+}
+.empty svg {
+  color: var(--blue);
+}
+.empty button {
+  background: var(--win11-accent);
+  color: white;
+  margin-top: 10px;
+  padding: 0 20px;
+  height: 36px;
+}
+.nothing {
+  text-align: center;
+  margin: 30px 12px;
+  font-size: 14px;
+}
+.note {
+  font-size: 13px;
+  background: rgb(var(--win11-warning-text-rgb) / 0.1);
+  padding: 7px 14px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.wide table {
+  font-size: clamp(14px, 0.95vw, 22px);
+}
+.wide th {
+  font-size: 14px;
+}
+.wide .car,
+.wide .team,
+.wide .name {
+  max-width: 19vw;
+}
+.idle {
+  cursor: none;
+}
+.idle .tools > :not(.wordmark, .indicator) {
+  opacity: 0;
+}
+.timing:has(.board) {
+  overflow: auto;
+}
+@container (max-width:930px) {
+  .team {
+    display: none;
+  }
+  .summary > div {
+    padding: 0 10px;
+  }
+  .summary {
+    grid-template-columns: minmax(125px, 1.3fr) repeat(4, 1fr);
+  }
+  td,
+  th {
+    padding: 0 6px;
+  }
+  .filters small {
+    display: none;
+  }
+  .standings .car,
+  .standings .name {
+    max-width: 104px;
+  }
+  .tools select {
+    max-width: 158px;
+  }
+}
+@container (max-width:750px) {
+  .summary {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .circuit {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .summary:has(> div:nth-child(3):last-child) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .summary b {
+    font-size: 16px;
+  }
+  .tools,
+  .filters {
+    gap: 4px;
+  }
+  .tools button {
+    padding: 0 6px;
+  }
+  .tools select {
+    max-width: 135px;
+  }
+}
+@media (max-height: 850px) {
+  .timing {
+    gap: 6px;
+  }
+  .summary {
+    padding: 9px 0;
+    row-gap: 6px;
+  }
+  .filters,
+  .foot,
+  .events {
+    padding: 5px 10px;
+  }
+  .timing :deep(.weather .readings) {
+    padding: 6px 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .standings td span.green,
+  .standings td span.purple {
+    animation: highlight 1.5s ease-out;
+  }
+  @keyframes highlight {
+    from {
+      background-color: rgb(var(--win11-accent-rgb) / 0.28);
+    }
+    to {
+      background-color: transparent;
+    }
+  }
+  .rank-move {
+    transition: none;
+  }
+  .standings td span {
+    animation: none !important;
+  }
+}

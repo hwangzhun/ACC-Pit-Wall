@@ -38,6 +38,16 @@ fn validate(v: &Value) -> Result<()> {
             "invalid {k}"
         )
     }
+    let net = &v["configuration"];
+    if let Some(value) = net.get("serverDiagnosticsUdpPort") {
+        ensure!(
+            value
+                .as_u64()
+                .is_some_and(|n| n == 0
+                    || (n <= 65535 && value != &net["udpPort"] && value != &net["tcpPort"])),
+            "invalid serverDiagnosticsUdpPort"
+        );
+    }
     ensure!(
         v["settings"]["serverName"].is_string()
             && v["event"]["track"].is_string()
@@ -46,6 +56,16 @@ fn validate(v: &Value) -> Result<()> {
             && v["bop"]["entries"].is_array(),
         "missing required ACC fields"
     );
+    let net = &v["configuration"];
+    if let Some(value) = net.get("serverDiagnosticsUdpPort") {
+        ensure!(
+            value
+                .as_u64()
+                .is_some_and(|n| n == 0
+                    || (n <= 65535 && value != &net["udpPort"] && value != &net["tcpPort"])),
+            "invalid serverDiagnosticsUdpPort"
+        );
+    }
     ensure!(
         v["settings"]["centralEntryListPath"]
             .as_str()
@@ -71,9 +91,27 @@ pub fn read_dir_cfg(dir: &Path) -> Result<Value> {
     ensure!(v["configuration"].is_object(), "no active configuration");
     Ok(v)
 }
+pub fn effective(root: &Path, v: &Value) -> Value {
+    // Older profiles omit the optional diagnostics port. Only an explicit
+    // zero disables a port already configured on the host.
+    let mut payload = v.clone();
+    if payload["configuration"].is_object()
+        && payload["configuration"]
+            .get("serverDiagnosticsUdpPort")
+            .is_none()
+    {
+        if let Some(port) = read_cfg(root)
+            .ok()
+            .and_then(|cfg| cfg["configuration"]["serverDiagnosticsUdpPort"].as_u64())
+        {
+            payload["configuration"]["serverDiagnosticsUdpPort"] = json!(port);
+        }
+    }
+    payload
+}
 pub fn stage(root: &Path, v: &Value) -> Result<()> {
-    validate(v)?;
     recover(root)?;
+    validate(v)?;
     let next = root.join(".pitwall-pending");
     let tmp = root.join(".pitwall-staging");
     safe(&tmp)?;
@@ -321,6 +359,25 @@ pub fn logs(root: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn diagnostics_port_survives_old_profile() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        let mut cfg = example();
+        for port in [9231, 9232, 65536, -1] {
+            cfg["configuration"]["serverDiagnosticsUdpPort"] = json!(port);
+            assert!(stage(root, &cfg).is_err());
+        }
+        cfg["configuration"]["serverDiagnosticsUdpPort"] = json!(19732);
+        stage(root, &cfg)?;
+        swap(root, "pending")?;
+        stage(root, &effective(root, &example()))?;
+        assert_eq!(read_dir_cfg(&root.join(".pitwall-pending"))?, cfg);
+        cfg["configuration"]["serverDiagnosticsUdpPort"] = json!(0);
+        stage(root, &cfg)?;
+        assert_eq!(read_dir_cfg(&root.join(".pitwall-pending"))?, cfg);
+        Ok(())
+    }
     fn example() -> Value {
         json!({"configuration":{"tcpPort":9232,"udpPort":9231},"settings":{"serverName":"香港 🇭🇰 / GT3","extra":5},"event":{"track":"monza","sessions":[]},"eventRules":{},"assistRules":{},"entryList":{"entries":[{"teamName":"车队","drivers":[{"lastName":"張"}]}]},"bop":{"entries":[]}})
     }

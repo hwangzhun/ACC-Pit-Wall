@@ -8,7 +8,12 @@ impl Device {
     pub fn allow(&self, path: &str) -> bool {
         match path {
             "status" | "results" | "resolve" => true,
-            p if p.starts_with("results/") || p.starts_with("jobs/") => true,
+            p if p.starts_with("timing/")
+                || p.starts_with("results/")
+                || p.starts_with("jobs/") =>
+            {
+                true
+            }
             "devices" | "devices/change" | "audit" => self.role == "owner",
             "packages" | "packages/offset" | "packages/chunk" => self.role == "owner",
             "config" | "logs" | "server/start" | "server/stop" | "server/restart"

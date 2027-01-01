@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onUnmounted, onMounted, ref } from 'vue'
+import { computed, onUnmounted, onMounted, ref, watchEffect } from 'vue'
+import { controls, feed, clock, type Standings } from '../timing/model'
 import { agentBanner, completeTask, loadTask, permanentError, retainTask, type Task } from '../../composables/agentSession'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { Win11Alert, Win11Button, Win11Card, Win11Progress, Win11Select, Win11Tag } from '../win11'
 import TechIcons from '../TechIcons.vue'
 import AgentSetup from './AgentSetup.vue'
+import AgentUpgrade from './AgentUpgrade.vue'
 import AgentError from './AgentError.vue'
 import AgentActivity from './AgentActivity.vue'
 import DeployUploadConfirmDialog from './DeployUploadConfirmDialog.vue'
@@ -155,6 +157,7 @@ function request<T>(op: string, input: unknown, receive: (value: any) => void = 
   return invoke<T>('agent_request', { profile: selected.value, op, input, events })
 }
 function disconnect() {
+  feed.value = undefined
   epoch++
   clearTimeout(timer)
   trying.value = false
@@ -165,6 +168,18 @@ function disconnect() {
   deviceList.value = []
   audit.value = []
   return invoke('agent_disconnect').catch(() => {})
+}
+function beginUpgrade() {
+  busy.value = 'upgrade'
+  void disconnect()
+}
+function finishUpgrade(failure: string) {
+  if (busy.value === 'upgrade') {
+    busy.value = ''
+    connect()
+  }
+  error.value = failure
+  notice.value = failure ? '' : tr('Agent 已升级至 1.3.0，原设备身份和权限已验证。','Agent upgraded to 1.3.0. Original device access verified.')
 }
 function connect() {
   const ended = disconnect()
@@ -190,6 +205,12 @@ function connect() {
         if (snapshot.role !== 'owner') { deviceList.value = []; audit.value = [] }
         connectionError.value = ''
         state.value = snapshot
+        const now = Date.now()
+        clock.value = now
+        feed.value = {
+          id: id.value, received: now, serverTime: Math.max(snapshot.serverTime || 0, snapshot.liveTiming?.source.sent || 0),
+          service: snapshot.service, results: snapshot.results, live: snapshot.liveTiming, version: snapshot.agentVersion
+        }
         void reconcile()
         failures = 0
       })
@@ -208,7 +229,16 @@ function connect() {
   void ended.then(watch)
 }
 onMounted(() => { if (selected.value) connect() })
-onUnmounted(disconnect)
+// Both views consume the same authenticated stream, including when the deployment page is hidden.
+watchEffect(() => {
+  controls.value = {
+    servers: servers.value, selected: id.value, busy: !!busy.value, online: !!state.value,
+    select: selectServer, result: name => request<Standings>('timing', name),
+    download: name => request<string|null>('result', name)
+  }
+})
+const tick = setInterval(() => { clock.value = Date.now() }, 1000)
+onUnmounted(() => { clearInterval(tick); controls.value = undefined; void disconnect() })
 function review() {
   if (!state.value || locked.value) return
   reviewRevision.value = state.value.revision
@@ -334,6 +364,8 @@ const changed = computed(() => !!baseline.value && baseline.value !== state.valu
         </template>
 
         <div class="space-y-3">
+          <AgentUpgrade :key="selected.id" :profile="selected" :state="state" :locked="!!locked"
+            @begin="beginUpgrade" @finish="finishUpgrade" />
           <AgentError :error="error || connectionError" />
           <Win11Alert v-if="notice" role="status" type="success" :title="notice" closable @close="notice = ''" />
           <Win11Alert v-if="state?.serviceError || state?.unexpectedStop" type="error" role="alert"

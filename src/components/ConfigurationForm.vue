@@ -40,6 +40,16 @@
               :hint="t('networkPage.tcpHint')"
             />
           </div>
+          <div class="win11-form-field">
+            <label class="win11-form-label">{{ t('form.diagnosticsPort') }}</label>
+            <Win11Input
+              :model-value="configuration.serverDiagnosticsUdpPort ?? ''"
+              @update:model-value="configuration.serverDiagnosticsUdpPort = $event === '' ? undefined : Number($event)"
+              type="number" :min="0" :max="65535" placeholder="19732"
+              :error="invalidDiagnosticsPort ? t('networkPage.diagnosticsHint') : ''"
+              :hint="t('networkPage.diagnosticsHint')"
+            />
+          </div>
         </div>
 
         <div class="space-y-4">
@@ -91,6 +101,10 @@ const props = defineProps<{
   configuration: Configuration
 }>()
 
+const invalidDiagnosticsPort = computed(() => {
+  const { serverDiagnosticsUdpPort: port, udpPort, tcpPort } = props.configuration
+  return port != null && port !== 0 && (!Number.isInteger(port) || port < 1 || port > 65535 || port === udpPort || port === tcpPort)
+})
 const portConflict = computed(() => props.configuration.tcpPort === props.configuration.udpPort)
 const lobbyStatus = computed(() => props.configuration.registerToLobby === 1 ? t('networkPage.publicLobby') : t('networkPage.privateServer'))
 function toFlag(value: boolean | number): number { return value === true || value === 1 ? 1 : 0 }

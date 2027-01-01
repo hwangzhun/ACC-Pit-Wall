@@ -9,8 +9,8 @@ type EndStream = tokio::sync::oneshot::Sender<()>;
 static STREAM: LazyLock<Mutex<Option<EndStream>>> = LazyLock::new(Default::default);
 #[derive(serde::Deserialize)]
 pub struct Profile {
-    host: String,
-    port: u16,
+    pub(crate) host: String,
+    pub(crate) port: u16,
     certificate: String,
     id: String,
 }
@@ -99,6 +99,22 @@ pub async fn agent_request(
     }
     perform(app, profile, op, input, events).await
 }
+pub(crate) async fn paired_client(profile: &Profile) -> Result<Client, String> {
+    let saved: Value =
+        serde_json::from_str(&credential(&profile.id, "load", "").map_err(|_| "CREDENTIAL")?)
+            .map_err(err)?;
+    if saved["certificate"] != profile.certificate {
+        return Err("CERTIFICATE".into());
+    }
+    Client::new(
+        &profile.host,
+        profile.port,
+        &profile.certificate,
+        saved["token"].as_str().ok_or("Missing token")?.into(),
+    )
+    .await
+    .map_err(err)
+}
 async fn perform(
     app: tauri::AppHandle,
     profile: Profile,
@@ -106,20 +122,7 @@ async fn perform(
     input: Value,
     events: Channel<Value>,
 ) -> Result<Value, String> {
-    let saved: Value =
-        serde_json::from_str(&credential(&profile.id, "load", "").map_err(|_| "CREDENTIAL")?)
-            .map_err(err)?;
-    if saved["certificate"] != profile.certificate {
-        return Err("CERTIFICATE".into());
-    }
-    let client = Client::new(
-        &profile.host,
-        profile.port,
-        &profile.certificate,
-        saved["token"].as_str().ok_or("Missing token")?.into(),
-    )
-    .await
-    .map_err(err)?;
+    let client = paired_client(&profile).await?;
     match op.as_str() {
         "watch" => client
             .watch(|v| {
@@ -148,7 +151,7 @@ async fn perform(
             .await
             .map_err(err),
         "pull" => client.get("config").await.map_err(err),
-        "result" => {
+        "result" | "timing" => {
             let n = input.as_str().ok_or("missing name")?;
             if !n.ends_with(".json")
                 || !n
@@ -156,6 +159,9 @@ async fn perform(
                     .all(|x| x.is_ascii_alphanumeric() || b"._-".contains(&x))
             {
                 return Err("Invalid result".into());
+            }
+            if op == "timing" {
+                return client.get(&format!("timing/{n}")).await.map_err(err);
             }
             let Some(folder) = app.dialog().file().blocking_pick_folder() else {
                 return Ok(Value::Null);

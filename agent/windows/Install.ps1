@@ -84,6 +84,13 @@ if ($existing) {
  [xml]$prior=Get-Content -LiteralPath "$homeDir\PitWallService.xml" -Raw -Encoding UTF8
  $expected="serve `"$data`" `"$Root`" "+[Net.IPEndPoint]::new($Listen,$Port).ToString()
  $known=@((Get-FileHash "$PSScriptRoot\ACCPitWallAgent.exe").Hash,
+  'f836d2ff9305313c8977b74a9bf16d4c010f2e964a3bf1cb6bf64276d637858a',
+  '48a4e51f2d242746b9f389e78304375d1bdfbd65586581d1c7fedb3e13251a7f',
+  '793079ae50cce9519231812787d2b333eedf6b20d735a7ad518c0ace6e0ecb1a',
+  'b0efa3f850b6adc906e6f5ad9783072040566bd7816caf06714607e0a635a432',
+  '79ccd00384f78e34855a904ad0091c32af61e9a228b3d29aeb6f4623c534044b',
+  'd70ebc9e2613c1ccf6a1ea9601147a7aa9676cab820b434aed9b7b102fd8e81a',
+  '689601344f05318d15fefaad60766c8399e371f42a799ed53627d5740098b710',
   '7c65c956ae8c4d2206d71565ca539f91e894e2e1cd960f82d757bbdf23e84fce',
   'a425db3f2a060c812d2bd486fa7c0593e95b151c2040265197cc8d77b880a3f9',
   '89a76ae43afc020f4b71caa494c85089a35471aec427fe2df89b957fccd33b92')
@@ -114,7 +121,8 @@ if ($old -and !$repair -and (!(Test-Path -LiteralPath "$Root\ACCServerService.ex
 if ($old -and !$repair -and (Get-FileHash "$Root\ACCServerService.exe").Hash -ne (Get-FileHash "$PSScriptRoot\WinSW-x64.exe").Hash) {throw 'WRAPPER_MISMATCH'}
 if ($old -and !$repair) {
  [xml]$accXml=Get-Content "$Root\ACCServerService.xml" -Raw -Encoding UTF8
- if ($accXml.service.id -ne $acc -or $accXml.service.executable -notin @('%BASE%\accServer.exe',"$Root\accServer.exe")) {throw 'WRAPPER_MISMATCH'}
+ $hosted=$accXml.service.executable -eq "$homeDir\ACCPitWallAgent.exe" -and $accXml.service.arguments -eq 'console-host' -and $accXml.service.workingdirectory -eq $Root
+ if ($accXml.service.id -ne $acc -or (!$hosted -and $accXml.service.executable -notin @('%BASE%\accServer.exe',"$Root\accServer.exe"))) {throw 'WRAPPER_MISMATCH'}
 }
 if ($old -and !$repair -and (!$accXml.service.description -or
  ($accXml.service.description -eq "ACC Pit Wall - $acc" -and !$accXml.service.stopparentprocessfirst -and $old.StartName -eq "NT SERVICE\$acc")) -and
@@ -126,7 +134,7 @@ if ($old -and !$repair -and (!$accXml.service.description -or
  $repair=$true
 }
 if (!$old) {
- Set-Wrapper $Root ACCServerService $acc "$Root\accServer.exe" '' Manual -CheckOnly
+ Set-Wrapper $Root ACCServerService $acc "$homeDir\ACCPitWallAgent.exe" 'console-host' Manual -CheckOnly
 }
 if ((Test-Path "$data\cert.der") -ne (Test-Path "$data\key.der")) {throw 'DATA_INCOMPLETE'}
 $global:PitWallStep='DATA_ACL'
@@ -150,8 +158,10 @@ if ($ProvisionACC -and !(Test-Path -LiteralPath "$Root\accServer.exe")) {
   if (Test-Path -LiteralPath $temp) {Remove-Item -LiteralPath $temp -Force}
  }
 }
+$results=Join-Path $Root 'results'
+if (!(Test-Path -LiteralPath $results)) { [void][IO.Directory]::CreateDirectory($results) }
 if (!$old -or $repair) {
- Set-Wrapper $Root ACCServerService $acc "$Root\accServer.exe" '' Manual -Repair:$repair
+ Set-Wrapper $Root ACCServerService $acc "$homeDir\ACCPitWallAgent.exe" 'console-host' Manual -Repair:$repair
  $global:PitWallStep='ACC_ACL'
  Invoke-Checked icacls.exe @($Root,'/grant:r',"NT SERVICE\${acc}:(OI)(CI)M")
 }

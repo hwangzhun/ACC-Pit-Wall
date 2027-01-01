@@ -25,6 +25,8 @@ static AGENT: &[u8] = include_bytes!(env!("PITWALL_AGENT_EXE"));
 static AGENT: &[u8] = &[];
 const INSTALL: &[u8] = include_bytes!("../../agent/windows/Install.ps1");
 const BOOTSTRAP: &[u8] = include_bytes!("../../agent/windows/Bootstrap.ps1");
+mod upgrade;
+pub use upgrade::*;
 static DEPLOYING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(serde::Deserialize)]
@@ -167,7 +169,7 @@ fn deployment_error(output: &str) -> String {
             code @ ("NEED_ADMIN" | "SOURCE" | "ACC_RUNNING" | "CHECKSUM" | "EXISTING_PATH"
             | "EXISTING_SERVICE" | "EXISTING_VERSION" | "PAIR_FAILED" | "PORT_BUSY"
             | "BAD_ROOT" | "FIREWALL" | "SERVICE_START" | "ORPHAN_WRAPPER"
-            | "WRAPPER_MISMATCH" | "DATA_INCOMPLETE"),
+            | "WRAPPER_MISMATCH" | "DATA_INCOMPLETE" | "UPGRADE_IDENTITY" | "UPGRADE_TASK"),
         ) => code,
         _ => match field("PW_STEP=") {
             Some(
@@ -278,6 +280,47 @@ try {{
         encoded = STANDARD.encode(root)
     )
 }
+fn auth_error(error: ssh2::Error) -> &'static str {
+    use libssh2_sys::{
+        LIBSSH2_ERROR_AUTHENTICATION_FAILED, LIBSSH2_ERROR_PASSWORD_EXPIRED,
+        LIBSSH2_ERROR_SOCKET_DISCONNECT, LIBSSH2_ERROR_SOCKET_RECV, LIBSSH2_ERROR_SOCKET_SEND,
+        LIBSSH2_ERROR_SOCKET_TIMEOUT, LIBSSH2_ERROR_TIMEOUT,
+    };
+    use ssh2::ErrorCode::Session;
+    // Only report bounded categories. Never forward the SSH banner or account data.
+    match error.code() {
+        Session(LIBSSH2_ERROR_AUTHENTICATION_FAILED) => "SSH_AUTH_REJECTED",
+        Session(LIBSSH2_ERROR_PASSWORD_EXPIRED) => "SSH_AUTH_EXPIRED",
+        Session(LIBSSH2_ERROR_SOCKET_TIMEOUT | LIBSSH2_ERROR_TIMEOUT) => "SSH_AUTH_TIMEOUT",
+        Session(
+            LIBSSH2_ERROR_SOCKET_DISCONNECT | LIBSSH2_ERROR_SOCKET_RECV | LIBSSH2_ERROR_SOCKET_SEND,
+        ) => "SSH_AUTH_DISCONNECTED",
+        _ => "SSH_AUTH",
+    }
+}
+
+fn login(
+    host: &str,
+    ssh_port: u16,
+    fingerprint: &str,
+    username: &str,
+    password: &str,
+) -> Result<Session, String> {
+    let (session, key) = handshake(host, ssh_port)?;
+    if key != fingerprint {
+        return Err("SSH_KEY_CHANGED".into());
+    }
+    // Only disclose the username to the verified host. Never retry a password.
+    let methods = session.auth_methods(username).map_err(auth_error)?;
+    if !methods.split(',').any(|method| method == "password") {
+        return Err("SSH_PASSWORD_UNAVAILABLE".into());
+    }
+    session
+        .userauth_password(username, password)
+        .map_err(auth_error)?;
+    Ok(session)
+}
+
 fn provision(
     setup: Setup,
     package: PathBuf,
@@ -298,13 +341,13 @@ fn provision(
     if checksum(WINSW_BYTES) != WINSW_SHA256 {
         return Err("SSH_CHECKSUM".into());
     }
-    let (session, key) = handshake(&setup.host, setup.ssh_port)?;
-    if key != setup.fingerprint {
-        return Err("SSH_KEY_CHANGED".into());
-    }
-    session
-        .userauth_password(&setup.username, &setup.password)
-        .map_err(|_| "SSH_AUTH")?;
+    let session = login(
+        &setup.host,
+        setup.ssh_port,
+        &setup.fingerprint,
+        &setup.username,
+        &setup.password,
+    )?;
     drop(setup.password);
     session.set_timeout(120000);
     progress("check");
@@ -425,7 +468,7 @@ mod tests {
         assert!(encode_powershell_command(&script).len() < 7900);
     }
     #[cfg(not(windows))]
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "run with agent/tests/ssh_loopback.py"]
     async fn ssh_to_https() {
         let port = std::env::var("PW_SSH_PORT").unwrap().parse().unwrap();
@@ -451,6 +494,19 @@ mod tests {
                 .unwrap(),
             "SSH_KEY_CHANGED"
         );
+        for (user, expected) in [
+            ("keys-only", "SSH_PASSWORD_UNAVAILABLE"),
+            ("rejected", "SSH_AUTH_REJECTED"),
+            ("non-admin", "SSH_NEED_ADMIN"),
+        ] {
+            let mut input = setup(key.clone());
+            input.username = user.into();
+            assert_eq!(
+                provision(input, package.clone(), &exe, |_| {}).unwrap_err(),
+                expected
+            );
+        }
+        let mut owner = None;
         for existing in [false, true] {
             let stages = std::cell::RefCell::new(Vec::new());
             let bundle = provision(setup(key.clone()), package.clone(), &exe, |s| {
@@ -466,6 +522,58 @@ mod tests {
             let profile = agent_pair(host.clone(), api, bundle).await.unwrap();
             assert!(profile["id"].is_string());
             assert!(profile.get("token").is_none() && profile.get("password").is_none());
+            if !existing {
+                let p = serde_json::from_value(profile).unwrap();
+                owner = Some(crate::agent::paired_client(&p).await.unwrap());
+            }
+        }
+        let client = owner.unwrap();
+        let devices = client.get("devices").await.unwrap();
+        for changed_role in [false, true] {
+            // Keep real TLS and token verification. Simulate the Windows
+            // service state, the old binary, and a changed role on restart.
+            let mut before = client.get("status").await.unwrap();
+            assert_eq!(before["role"], "owner");
+            before["service"] = "stopped".into();
+            before["agentVersion"] = "1.2.0".into();
+            let session = login(
+                &host,
+                port,
+                &key,
+                "fixture",
+                &std::env::var("PW_TEST_PASS").unwrap(),
+            )
+            .unwrap();
+            let runtime = tokio::runtime::Handle::current();
+            let cert = client.fingerprint();
+            let result = tokio::task::block_in_place(|| {
+                let mut first = Some(before);
+                upgrade::transaction(
+                    &session,
+                    api,
+                    &cert,
+                    &exe,
+                    "owner",
+                    &mut || {
+                        if let Some(s) = first.take() {
+                            return Ok(s);
+                        }
+                        let mut s = runtime.block_on(client.get("status")).unwrap();
+                        s["service"] = "stopped".into();
+                        if changed_role {
+                            s["role"] = "viewer".into();
+                        }
+                        Ok(s)
+                    },
+                    &|_| {},
+                )
+            });
+            if changed_role {
+                assert_eq!(result.unwrap_err(), "SSH_UPGRADE_RESTORED");
+            } else {
+                result.unwrap();
+            }
+            assert_eq!(devices, client.get("devices").await.unwrap());
         }
     }
 }

@@ -19,6 +19,7 @@
     "dialog:allow-save",
     "dialog:allow-message",
     "core:window:allow-close",
+    "core:window:allow-set-fullscreen",
     "core:window:allow-minimize",
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",

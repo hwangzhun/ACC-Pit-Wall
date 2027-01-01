@@ -1,6 +1,6 @@
 <template>
-  <div class="win11-app">
-    <TitleBar />
+  <div class="win11-app" :class="{wall, 'timing-active':activeTab==='timing'}">
+    <TitleBar v-show="!wall" />
     <div class="win11-body">
       <aside class="win11-sidebar">
         <div class="win11-sidebar-header">
@@ -18,10 +18,11 @@
             v-for="item in navItems"
             :key="item.id"
             :class="['win11-sidebar-item', activeTab === item.id ? 'active' : '']"
-            @click="activeTab = item.id"
+            :title="item.label" @click="activeTab = item.id"
           >
             <TechIcons :name="item.icon" />
             <span>{{ item.label }}</span>
+            <small v-if="item.id==='timing' && isLive" class="live-badge">● LIVE</small>
           </div>
         </nav>
 
@@ -41,7 +42,7 @@
         </div>
       </aside>
 
-      <main class="win11-main">
+      <main class="win11-main" style="min-width:0">
         <header class="win11-header">
           <div class="win11-header-content">
             <div>
@@ -71,10 +72,11 @@
           </div>
         </header>
 
-        <div class="win11-content">
+        <div class="win11-content" :class="{monitoring:activeTab==='timing'}">
+          <TimingBoard v-if="activeTab==='timing'" @deploy="activeTab='deploy'" />
           <DeployForm v-show="activeTab === 'deploy'" v-model:configs="configs" />
           <Transition name="fade" mode="out-in">
-            <div v-if="activeTab !== 'deploy'" :key="activeTab" class="animate-in">
+            <div v-if="activeTab !== 'deploy' && activeTab !== 'timing'" :key="activeTab" class="animate-in">
               <SettingsForm v-if="activeTab === 'settings'" :settings="configs.settings" />
               <ConfigurationForm v-else-if="activeTab === 'configuration'" :configuration="configs.configuration" />
               <EventForm v-else-if="activeTab === 'event'" :event="configs.event" />
@@ -159,6 +161,8 @@ import AssistRulesForm from '../components/AssistRulesForm.vue'
 import EntryListForm from '../components/EntryListForm.vue'
 import BopContainer from '../components/bop/BopContainer.vue'
 import { agentBanner } from '../composables/agentSession'
+import { isLive, wall } from '../components/timing/model'
+import TimingBoard from '../components/timing/TimingBoard.vue'
 import DeployForm from './DeployForm.vue'
 import JsonPreview from './JsonPreview.vue'
 import About from './About.vue'
@@ -229,6 +233,7 @@ const navItems = computed(() => [
   { id: 'entryList', label: t('nav.entryList'), icon: 'GridIcon', description: 'Grid Management' },
   { id: 'bop', label: t('nav.bop'), icon: 'BalanceIcon', description: 'Balance of Performance' },
   { id: 'deploy', label: t('nav.deploy'), icon: 'RocketIcon', description: 'Pit Wall Agent' },
+  { id: 'timing', label: currentLanguage.value === 'zh' ? '赛事监控' : 'Live Timing', icon: 'TimingIcon', description: currentLanguage.value === 'zh' ? 'Live Timing' : 'Session & weather' },
   { id: 'preview', label: t('nav.jsonPreview'), icon: 'CodeIcon', description: 'JSON Output' },
   { id: 'about', label: t('nav.about'), icon: 'InfoIcon', description: 'Application Info' }
 ])
@@ -403,4 +408,16 @@ watch(languageRef, syncDocumentTitle)
   .win11-header, .win11-content { padding: 16px 20px; }
   .win11-header-content { gap: 8px; flex-wrap: wrap; }
 }
+
+.timing-active .win11-header{padding:12px 20px}
+.timing-active .win11-footer,.timing-active .fade-leave-active{display:none}
+.timing-active .win11-header-subtitle{display:none}
+.live-badge{margin-left:auto;font-weight:700;color:rgb(var(--win11-connected-rgb))}
+.win11-content.monitoring{padding:14px 20px;overflow:hidden;min-height:0;display:flex;flex-direction:column}
+.wall .win11-sidebar,.wall .win11-header,.wall .win11-footer{display:none}
+.wall .win11-content.monitoring{padding:10px}
+@media(max-width:900px){.win11-app:has(.monitoring) .win11-sidebar{width:58px;flex-shrink:0}
+.win11-app:has(.monitoring) .win11-sidebar :is(.win11-sidebar-header,.win11-sidebar-footer,span,small){display:none}
+.win11-app:has(.monitoring) .win11-sidebar-item{padding:11px}
+.win11-content.monitoring{padding:8px}}
 </style>

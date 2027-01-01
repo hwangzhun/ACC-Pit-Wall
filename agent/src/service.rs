@@ -245,9 +245,21 @@ pub fn process(root: &Path) -> Result<Value> {
     let mut sys = System::new();
     sys.refresh_processes(ProcessesToUpdate::All, true);
     let expected = root.join("accServer.exe").canonicalize()?;
+    let wrapper = Pid::from_u32(wrapper);
+    let host_exe = std::env::current_exe()?.canonicalize()?;
+    let host = sys
+        .processes()
+        .values()
+        .find(|p| {
+            p.parent() == Some(wrapper)
+                && p.name().eq_ignore_ascii_case("ACCPitWallAgent.exe")
+                && p.exe()
+                    .is_none_or(|path| path.canonicalize().is_ok_and(|path| path == host_exe))
+        })
+        .map(|p| p.pid());
     let process = sys.processes().values().find(|p| {
         matches_child(
-            p.parent() == Some(Pid::from_u32(wrapper)),
+            p.parent() == Some(wrapper) || host.is_some_and(|pid| p.parent() == Some(pid)),
             p.name(),
             p.exe(),
             &expected,
@@ -295,7 +307,7 @@ pub fn process(root: &Path) -> Result<Value> {
     let table = String::from_utf8_lossy(&output);
     let ready = ports_bound(&table, &pid, tcp, udp);
     Ok(
-        json!({"process":true,"pid":pid,"ready":ready,"pathVerified":p.exe().is_some(),"lobby":"unknown"}),
+        json!({"process":true,"consoleHost":p.parent()==host,"pid":pid,"startedAt":p.start_time().saturating_mul(1000),"ready":ready,"pathVerified":p.exe().is_some(),"lobby":"unknown"}),
     )
 }
 #[cfg(any(windows, test))]

@@ -22,6 +22,19 @@ test('retry only transient errors',()=>{
   for (const e of ['NETWORK','HTTP_503','HTTP_423','elapsed']) expect(permanentError(e)).toBe(false)
 })
 
+test('SSH login, transport and Windows authorization failures stay distinct', () => {
+  const codes = ['SSH_AUTH','SSH_PASSWORD_UNAVAILABLE','SSH_AUTH_REJECTED','SSH_AUTH_EXPIRED',
+    'SSH_AUTH_TIMEOUT','SSH_AUTH_DISCONNECTED','SSH_NEED_ADMIN']
+  for (const zh of [true,false]) {
+    const messages = codes.map(code => message(code+' private',zh))
+    expect(new Set(messages).size).toBe(codes.length)
+    expect(messages.join(' ')).not.toContain('private')
+  }
+  expect(message('SSH_AUTH_REJECTED',true)).not.toContain('管理员权限')
+  expect(message('SSH_PASSWORD_UNAVAILABLE',true)).toContain('未发送密码')
+  expect(message('SSH_NEED_ADMIN',true)).toContain('已登录')
+})
+
 test('deployment failures point to a specific stage without echoing server output', () => {
   expect(message('SSH_ACC_REGISTER Install.ps1:40 exit=-1', true)).toContain('ACCServerService.wrapper.log')
   expect(message('SSH_AGENT_REGISTER', false)).toContain('PitWallService.wrapper.log')

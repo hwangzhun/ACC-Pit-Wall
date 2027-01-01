@@ -1,6 +1,7 @@
 // configuration.json - 网络端口配置
 export interface Configuration {
   udpPort: number
+  serverDiagnosticsUdpPort?: number
   tcpPort: number
   maxConnections: number
   lanDiscovery: number

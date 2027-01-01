@@ -4,7 +4,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-3.0.0--beta.6-blue.svg)
+![Version](https://img.shields.io/badge/version-3.1.0--beta.7-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Vue](https://img.shields.io/badge/Vue-3.5+-4FC08D?logo=vue.js&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2.0+-FFC131?logo=tauri&logoColor=white)
@@ -22,7 +22,7 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
 
 ## 中文版 (Chinese)
 
-桌面版 **3.0.0-beta.6** 已内置 **Agent 1.1.1**。首次通过 SSH 自动部署并配对，之后直接连接 Agent。详见 [首次部署指南](agent/README.md) 和 [测试记录](agent/VERIFICATION.md)。
+桌面版 **3.1.0-beta.7** 已内置 **Agent 1.3.0**。首次通过 SSH 自动部署并配对，之后直接连接 Agent。已配对的 1.2.0、1.2.1 或 1.2.2 服务器可在「部署」页停止 ACC，保持 Agent 在线，点击「升级 Agent」更新至 1.3.0。详见 [首次部署指南](agent/README.md) 和 [测试记录](agent/VERIFICATION.md)。
 
 ### ✨ 功能特性
 
@@ -30,6 +30,7 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
 - 💾 **预设系统**：一键保存/加载赛事配置，支持多套方案快速切换，轻松应对不同赛事需求。
 - 🚀 **Agent 远程部署**：通过 HTTPS/WSS 管理专服、同步配置和查看任务记录。
 - 📊 **LFM BOP 集成**：自动获取并导入最新的 LFM (Low Fuel Motorsport) BOP 数据。
+- ⏱️ **赛事监控**　F11 进入大屏。Agent 1.3.0 优先读取专服控制台，独立接收本机 UDP 天气。日志回退时数据可能延迟，赛后可核对官方成绩。
 - 🏁 **比赛结果下载**：支持从服务器远程获取比赛结果文件。
 - 🌍 **国际化支持**：内置中英文切换，适配全球玩家。
 
@@ -96,8 +97,9 @@ A modern configuration tool for **Assetto Corsa Competizione (ACC)** game server
    - **Reference**: See [id_reference.md](id_reference.md).
 3. **BOP Settings**: Manually adjust or import LFM BOP data.
 4. **Remote deployment**. Extract the desktop ZIP. In Deploy, enter the Windows SSH administrator details and verify the host key. The app installs ACC and Agent, then pairs automatically. Allow direct access to TCP 9843 from the management PC. See the [setup guide](agent/README.md).
-5. **Existing Agent**. Select a paired server or choose **Use a pairing code** on a new device. All management goes through Agent. The app leaves legacy SSH profiles untouched. Those files may still contain plaintext credentials.
-6. [Verification](agent/VERIFICATION.md) · [SDK notes](agent/SDK.md)
+5. **Existing Agent**. Select a paired server or choose **Use a pairing code** on a new device. To upgrade a paired 1.2.0, 1.2.1 or 1.2.2 server, stop ACC, leave Agent running and select **Upgrade Agent** in Deploy. The upgrade uses SSH and keeps the original device permissions. The app leaves legacy SSH profiles untouched. Those files may still contain plaintext credentials.
+6. **Live Timing**. Select a paired Agent 1.3.0, open Live Timing and click a car to inspect recorded laps. F11 opens the wall view. Esc exits. Timing uses the ACC console with a buffered log fallback. Enable serverDiagnosticsUdpPort for local weather. Missing readings show a dash and weather settings are labeled separately. Enable `dumpLeaderboards` to review completed P, Q and R sessions. See [data sources and limitations](agent/SDK.md).
+7. [Verification](agent/VERIFICATION.md) · [SDK notes](agent/SDK.md)
 
 ---
 

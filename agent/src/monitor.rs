@@ -2,13 +2,37 @@ use super::*;
 use std::io::{Read, Seek, SeekFrom};
 use tokio::sync::watch;
 #[derive(Default)]
-struct Cursor {
+pub(super) struct Cursor {
     offset: u64,
     anchor: Vec<u8>,
     partial: Vec<u8>,
+    delivered_tail: bool,
 }
 impl Cursor {
-    fn read(&mut self, p: &Path) -> Result<String> {
+    // Some server writes stop just before CRLF. Only self-terminating timing
+    // records can be consumed early. Keep arbitrary text and split numbers pending.
+    pub(super) fn read_timing(&mut self, p: &Path) -> Result<String> {
+        let mut batch = self.read(p)?;
+        if !self.delivered_tail && self.partial.len() <= 512 {
+            if let Ok(line) = std::str::from_utf8(&self.partial) {
+                let line = line.trim_end();
+                if line.ends_with(')')
+                    && (line.contains(" : new split on sector ")
+                        || line.contains(" : lap closed (")
+                        || (line.contains("New laptime: ") && line.contains("(raw ")))
+                    && !["password", "/admin", "token"]
+                        .iter()
+                        .any(|k| line.to_ascii_lowercase().contains(k))
+                {
+                    batch.push_str(line);
+                    batch.push('\n');
+                    self.delivered_tail = true;
+                }
+            }
+        }
+        Ok(batch)
+    }
+    pub(super) fn read(&mut self, p: &Path) -> Result<String> {
         config::safe(p)?;
         if !p.try_exists()? {
             return Ok(String::new());
@@ -41,6 +65,9 @@ impl Cursor {
         if let Some(i) = self.partial.iter().rposition(|c| *c == b'\n') {
             let b = self.partial.drain(..=i).collect::<Vec<_>>();
             for line in String::from_utf8_lossy(&b).lines() {
+                if std::mem::take(&mut self.delivered_tail) {
+                    continue;
+                }
                 if !["password", "/admin", "token"]
                     .iter()
                     .any(|k| line.to_ascii_lowercase().contains(k))
@@ -52,6 +79,7 @@ impl Cursor {
         }
         if self.partial.len() > 65536 {
             self.partial.clear();
+            self.delivered_tail = false;
             text.push_str("[long line omitted]\n")
         }
         Ok(text)
@@ -119,6 +147,7 @@ impl Health {
     }
 }
 pub fn start(app: Shared) {
+    timing::start(app.clone());
     tokio::spawn(async move {
         let mut history = History::default();
         let mut health = Health::default();
@@ -130,6 +159,7 @@ pub fn start(app: Shared) {
             let Ok((h, result)) = tokio::task::spawn_blocking(move || {
                 let added = history.collect(&a.root);
                 let result = a.snapshot().map(|mut v| {
+                    v["serverTime"] = json!(timing::timestamp(std::time::SystemTime::now()));
                     v["cursor"] = json!(history.seq);
                     v["logs"] = json!(history.tail);
                     v["added"] = json!(added);
@@ -144,7 +174,12 @@ pub fn start(app: Shared) {
             history = h;
             if let Ok(mut v) = result {
                 health.update(&mut v);
-                app.feed.send_replace(Arc::new(v));
+                app.feed.send_modify(|prev| {
+                    if let Some(timing) = prev.get("liveTiming") {
+                        v["liveTiming"] = timing.clone();
+                    }
+                    *prev = Arc::new(v);
+                });
             }
         }
     });

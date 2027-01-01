@@ -103,6 +103,8 @@ async fn live() -> anyhow::Result<()> {
                     count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if count.load(std::sync::atomic::Ordering::Relaxed) >= 2 {
                         assert!(s["rtt"].is_number());
+                        assert_eq!(s["liveTiming"]["capabilities"]["weather"], false);
+                        assert!(s["liveTiming"]["cars"].is_array());
                         if role != "viewer" {
                             assert!(s["logs"].as_str().unwrap().contains("first"))
                         }
@@ -227,6 +229,22 @@ async fn live() -> anyhow::Result<()> {
     assert_eq!(c.get("results").await?, json!(["260101_120000_R.json"]));
     assert_eq!(c.get("results/260101_120000_R.json").await?, json!("e30="));
     assert!(c.get("results/notfound.json").await.is_err());
+    assert!(anon.get("timing/260101_120000_R.json").await.is_err());
+    assert!(c.get("timing/260101_120000_R.json").await.is_err());
+    let race_result = json!({"sessionType":"R","trackName":"spa","sessionResult":{"leaderBoardLines":[
+        {"car":{"carId":12,"drivers":[{"playerId":"private-id","firstName":"Test"}]},"timing":{"lapCount":9}}
+    ]}});
+    let bytes: Vec<u8> = std::iter::once(0xfeff)
+        .chain(race_result.to_string().encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    std::fs::write(results.join("260101_121000_R.json"), bytes)?;
+    let viewer = anon.pair(pair(d).split_once('.').unwrap().1).await?;
+    let viewer = new(viewer["token"].as_str().unwrap().to_string()).await?;
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let board = viewer.get("timing/260101_121000_R.json").await?;
+    assert_eq!(board["cars"][0]["laps"], 9);
+    assert!(!board.to_string().contains("private-id"));
     drop(server);
     assert!(c.get("status").await.is_err());
     let _again = start();

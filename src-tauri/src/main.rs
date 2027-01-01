@@ -16,6 +16,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             agent_ssh_identity,
             agent_bootstrap,
+            agent_upgrade,
             agent_pair,
             agent_request,
             agent_disconnect,

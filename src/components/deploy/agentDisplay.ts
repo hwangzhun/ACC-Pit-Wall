@@ -13,6 +13,8 @@ export interface Profile {
 }
 export interface Job { actor:string; started:number; ended:number; revision?:string; id: string; action: string; status: string; detail: string }
 export interface Snapshot {
+  serverTime?: number
+  liveTiming?: import('../timing/model').Timing
   health?: {process?:boolean;ready?:boolean;pid?:string}
   unexpectedStop?:boolean; agentVersion:string; role:string; version:number; rtt?:number
   metrics?: { cpu: number; usedMB: number; totalMB: number; uptime: number }

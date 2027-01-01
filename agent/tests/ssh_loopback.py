@@ -17,7 +17,7 @@ WIN = ROOT / "agent/target/x86_64-pc-windows-gnu/release/ACCPitWallAgent.exe"
 SCRIPTS = ROOT / "agent/windows"
 FILES = [SCRIPTS/"Bootstrap.ps1", SCRIPTS/"Install.ps1", WIN,
          ROOT/"src-tauri/resources/WinSW-x64.exe", ROOT/"acc-server.zip"]
-SECRET = secrets.token_hex()
+SECRET = "  测试$'! " + secrets.token_hex() + "  "
 KEY = paramiko.RSAKey.generate(2048)
 LOCK = threading.Event()
 events = []
@@ -28,7 +28,7 @@ errors = []
 class Files(paramiko.SFTPServerInterface):
     def open(self, path, flags, attr):
         name = path.split("/")[-1]
-        if name not in {f.name for f in FILES}:
+        if name not in {f.name for f in FILES} | {"Upgrade.ps1"}:
             return paramiko.SFTP_PERMISSION_DENIED
         target = Path(data)/name
         uploaded[name] = target
@@ -38,9 +38,13 @@ class Files(paramiko.SFTPServerInterface):
 
 
 class Server(paramiko.ServerInterface):
+    def get_allowed_auths(self, username):
+        return "publickey" if username == "keys-only" else "publickey,password"
+
     def check_auth_password(self, username, password):
-        events.append("login")
-        return paramiko.AUTH_SUCCESSFUL if username == "fixture" and password == SECRET else paramiko.AUTH_FAILED
+        self.user = username
+        events.append("login:" + username)
+        return paramiko.AUTH_SUCCESSFUL if username in ("fixture","non-admin") and password == SECRET else paramiko.AUTH_FAILED
 
     def check_channel_request(self, kind, chanid):
         return paramiko.OPEN_SUCCEEDED if kind == "session" else paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
@@ -52,12 +56,36 @@ class Server(paramiko.ServerInterface):
             time.sleep(.015)
             try:
                 assert SECRET not in script
+                if self.user == "non-admin":
+                    assert "PW_DIR=" in script
+                    events.append("admin-check")
+                    channel.sendall(b"PW_ERROR=NEED_ADMIN\r\n")
+                    channel.send_exit_status(1)
+                    return
                 if "PW_DIR=" in script:
                     events.append("prepare")
                     ident = "a"*32
                     path = ("C:\\Program Files\\PitWall-Setup-"+ident).encode()
                     directory = base64.b64encode(path).decode()
                     response = f"PW_DIR={ident},{directory},{int('install' in events)}"
+                elif "Upgrade.ps1" in script:
+                    assert set(uploaded) == {"Upgrade.ps1", WIN.name}
+                    for f in (SCRIPTS/"Upgrade.ps1", WIN):
+                        assert f.read_bytes() == uploaded[f.name].read_bytes()
+                        assert hashlib.sha256(f.read_bytes()).hexdigest() in script
+                    assert hashlib.sha256((Path(data)/"cert.der").read_bytes()).hexdigest() in script
+                    events.append("upgrade")
+                    response = "PW_WORKER=started"
+                elif "PW_STATE=" in script:
+                    decision = script.split("$decision='")[1].split("'")[0]
+                    if not decision:
+                        assert events[-1] == "upgrade"
+                        events.append("verify")
+                        response = "PW_STATE=ready"
+                    else:
+                        assert events[-1] == "verify" and decision in ("commit", "abort")
+                        events.append(decision)
+                        response = "PW_STATE=" + ("done" if decision == "commit" else "restored")
                 elif "Bootstrap.ps1" in script:
                     files = FILES[:1] if "install" in events else FILES
                     assert set(uploaded) == {p.name for p in files}
@@ -120,8 +148,12 @@ if __name__ == '__main__':
                      PW_SSH_PORT=str(listener.getsockname()[1]), CARGO_PROFILE_TEST_DEBUG="0")
             subprocess.run(["cargo","test","--locked","-j4","--lib","ssh_to_https","--","--ignored"],
                            env=env,cwd=ROOT/"src-tauri",check=True,timeout=120)
-            assert not errors and events == ["login","prepare","install","cleanup"]*2, (errors,events)
-            print("PASS SSH host key gate, SFTP byte match, cleanup, reuse and HTTPS pairing")
+            expected = ["login:rejected","login:non-admin","admin-check"]
+            expected += ["login:fixture","prepare","install","cleanup"]*2
+            for decision in ("commit", "abort"):
+                expected += ["login:fixture","prepare","upgrade","verify",decision,"cleanup"]
+            assert not errors and events == expected, (errors,events)
+            print("PASS SSH host key gate, SFTP byte match, cleanup, HTTPS pairing, upgrade commit and role mismatch rollback")
         finally:
             LOCK.set()
             agent.terminate()

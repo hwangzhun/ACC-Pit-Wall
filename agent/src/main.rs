@@ -21,8 +21,11 @@ use std::{
 };
 mod access;
 mod config;
+#[cfg(windows)]
+mod console_host;
 mod monitor;
 mod service;
+mod timing;
 include!("../protocol.rs");
 fn hash(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
@@ -156,14 +159,17 @@ impl App {
                     Ok(json!({"size":b.len(),"digest":hash(&b)}))
                 }
 
-                p if p.starts_with("results/") => {
-                    let n = &p[8..];
+                p if p.starts_with("results/") || p.starts_with("timing/") => {
+                    let (kind, n) = p.split_once('/').unwrap();
                     ensure!(
                         self.index_results()?.iter().any(|v| v == n),
                         "unknown result"
                     );
                     let b = fs::read(self.root.join("results").join(n))?;
-                    config::decode(&b)?;
+                    let data = config::decode(&b)?;
+                    if kind == "timing" {
+                        return timing::standings(&data);
+                    }
                     Ok(json!(B64.encode(b)))
                 }
                 _ => anyhow::bail!("unknown resource"),
@@ -216,7 +222,13 @@ impl App {
         let db = self.db()?;
         let digest = hash(body);
         let envelope: Value = serde_json::from_slice(body)?;
-        let payload = &envelope["config"];
+        let effective;
+        let payload = if action == "config" {
+            effective = config::effective(&self.root, &envelope["config"]);
+            &effective
+        } else {
+            &envelope["config"]
+        };
         let target = if action == "config" {
             Some(hash(payload.to_string().as_bytes()))
         } else {
@@ -334,6 +346,10 @@ fn router(app: Shared) -> Router {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
+    #[cfg(windows)]
+    if args.len() == 2 && args[1] == "console-host" {
+        return console_host::run();
+    }
     ensure!(
         args.len() >= 3,
         "init|pair|list|revoke|role|reset-devices|serve DATA [ACC_ROOT LISTEN_ADDRESS | DEVICE_ID [ROLE]]"
