@@ -1,6 +1,6 @@
 [package]
 name = "acc-pitwall"
-version = "3.0.0"
+version = "3.0.1"
 description = "ACC Pitwall — ACC server configuration and deployment"
 authors = ["Hwangzhun"]
 edition = "2021"

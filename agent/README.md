@@ -1,14 +1,14 @@
 # ACC Pit Wall · Windows x64
 
-Desktop 3.0.0 · 内置 Agent 1.2.2 · 通信协议 2
+Desktop 3.0.1 · 内置 Agent 1.2.2 · 通信协议 2
 
 ## 第一次部署
 
 只需下载桌面客户端。首次由客户端通过 SSH 和 SFTP 部署服务，随后通过 HTTPS/WSS 管理。服务器上会运行 Windows 服务，无需预先安装 Agent 或复制配对码。
 
-1. 在管理电脑完整解压客户端，保持 acc-pitwall.exe、WebView2Loader.dll 和 acc-server.zip 同目录。需要 Windows WebView2 Runtime。
-2. 目标 Windows 服务器须已启用 OpenSSH、SFTP 和管理员密码登录。确认服务器已安装 ACC 所需的 Visual C++ x64 运行库。需要时可由管理员本机安装 acc-server.zip 内的 VC_redist.x64.exe。已有服先备份，等赛事结束后停服。
-3. 打开「部署 → 添加服务器」。在「首次部署」中填写服务器地址、SSH 用户名和密码、SSH 端口（默认 22）、Agent 端口（默认 9843）和 ACC Server 目录（默认 C:\ACC_Server）。已有 Agent 且拿到配对信息时，选「已有配对码」，填写地址和 Agent 端口，粘贴完整配对信息后点击「验证并配对」。此方式无需 SSH。
+1. 在管理电脑上运行 ACC Pitwall 安装程序，按向导完成安装。需要 Microsoft Edge WebView2 运行时。
+2. 请在 Windows 服务器上启用 OpenSSH（含 SFTP），确保管理员账号可以用密码登录。安装新 Agent 时，ACC Pitwall 会检查 Visual C++ x64 运行库，必要时使用随附的安装包静默安装。如果提示需要重启，请在方便时重启服务器，再次部署。已有专服请先备份文件，等比赛结束后停服。
+3. 打开「部署 → 添加服务器」。在「首次部署」中填写服务器地址、SSH 用户名和密码、SSH 端口（默认 22）、Agent 端口和 ACC Server 目录（默认 C:\ACC_Server）。已有 Agent 且拿到配对信息时，选「已有配对码」，填写地址和 Agent 端口，粘贴完整配对信息后点击「验证并配对」。此方式无需 SSH。
 4. 首次部署时点击「部署并配对」。通过服务器管理员或可信控制台核对窗口内的 SSH 主机 SHA-256 指纹，确认地址、目录和端口。只有指纹复核通过后才会发送密码。此次输入的 SSH 密码不写入配置。旧版 SSH 档案可能另存有明文密码。
 5. 客户端上传并校验服务组件和指定 ACC 压缩包。仅在缺失时提取 accServer.exe。不会自动部署本地赛事配置、替换已有 ACC Server 或启动比赛。安装后自动取回一次性配对信息，关闭这次 SSH 连接，验证 Agent 证书并配对。后续登录使用 Windows 凭据管理器中的设备凭据。
 6. 配对后点击「连接」。新服请设置赛段、部署配置并启动。已有服优先读取当前配置。重新打开客户端时保留上次选择，不会自动连接。切换服务器或修改地址、端口后也需手动连接。桌面端不再提供旧版 SSH 直连管理，也不再读取、写入或清理以前保存的 SSH 档案。
@@ -46,7 +46,7 @@ Agent 1.2.0 和 1.2.1 尚无自升级接口。已配对的赛事总监可直接�
 
 ### 让其他电脑能连上
 
-新装时，Windows 防火墙默认允许所有来源 IP 连接 ACCPitWallAgent.exe 的指定 TCP 端口（默认 9843）。规则持续生效，卸载 Agent 时移除。Windows 防火墙保持开启，SSH 和游戏端口规则不变。任何网络可达的主机都能尝试连接，管理操作仍需有效设备凭据。撤销邀请不会关闭端口。
+新装时，Windows 防火墙默认允许所有来源 IP 连接 ACCPitWallAgent.exe 的指定 TCP 端口。规则持续生效，卸载 Agent 时移除。Windows 防火墙保持开启，SSH 和游戏端口规则不变。任何网络可达的主机都能尝试连接，管理操作仍需有效设备凭据。撤销邀请不会关闭端口。
 
 复用已有服务或重试安装不会扩大已有入站规则。旧服务器如仍限制来源，可由管理员核对 Windows 防火墙中的 Pit Wall Agent 入站规则（ACCPitWallAgent-In），按需把远程 IP 范围改为任意地址。手动新装可通过 Install.ps1 的 `-RemoteAddress` 参数指定受信任的 IP 或网段。
 
@@ -59,7 +59,7 @@ Agent 1.2.0 和 1.2.1 尚无自升级接口。已配对的赛事总监可直接�
 
 ## 重装系统后或上次部署未完成时
 
-1. 保留 ACC 和 Agent 目录。将客户端解压目录中的 `agent/Check-PitWall.cmd` 复制到目标 Windows 服务器，通过可信控制台双击。脚本显示本机 SSH 公钥指纹、服务状态、默认端口和文件检查结果，不需要输入密码，不安装软件。使用非默认目录或端口时，需按实际配置另行核对。
+1. 保留 ACC 和 Agent 目录。将客户端安装目录中的 `agent/Check-PitWall.cmd` 复制到目标 Windows 服务器，通过可信控制台双击。脚本显示本机 SSH 公钥指纹、服务状态、默认端口和文件检查结果，不需要输入密码，不安装软件。使用非默认目录或端口时，需按实际配置另行核对。
 2. 对照客户端提示中的算法及指纹。重装系统可能改变主机密钥。无法确认服务器身份时请停止登录。如果收到主机指纹已变化的提示，请先保留旧记录并独立核实新主机。
 3. 核实后沿用原 ACC 目录和端口。若只留下未注册的 ACC 封装程序和 XML，安装器仅在两份文件与本版本预期完全匹配时重试注册。如遇未知文件则停止。客户端不会自动删除已有赛事配置。
 4. 如果失败，请展开「技术信息」，记录错误码、脚本行号及可用的系统错误号。无需发送密码、私钥、数据库或配对信息。
@@ -121,9 +121,9 @@ Remove-NetFirewallRule -Name ACCPitWallAgent-In
 
 After connecting, Race Directors see **Upgrade Agent** only when the server runs an older version than the one bundled with this desktop. Stop ACC Server and wait for tasks to finish. Leave the Agent running. For Agent 1.2.2 and later, confirm the update over the paired HTTPS connection. The server checks the signature, backs up its data and restarts the worker. The desktop verifies the new version. For paired older releases such as 1.2.0 and 1.2.1, choose **Upgrade Agent**, check the Windows administrator account and SSH port, and select an authorized key from the local ssh-agent. A single key is selected automatically. Choose **Refresh keys** after loading a key. Only public fingerprints are shown. Key sign-in needs no SSH password and never falls back automatically. For password-only servers, select **Use a password this time**. Select **Review upgrade**. Verify the SSH host key through a trusted channel before selecting **Start upgrade**. The desktop uses SSH and SFTP once and does not save the password. It checks that the paired Agent reports 1.2.2 and supports self-update. Future upgrades use the paired connection with no automatic SSH fallback. If SSH is unavailable, the bundled migration ZIP is an alternative. Extract it on the server and run Migrate-Agent.cmd as administrator. This preserves pairing and changes the application path in the existing Pit Wall firewall rules. If startup fails it attempts to restore the backup. If verification is inconclusive, reconnect and check the version before retrying.
 
-Only the desktop ZIP is needed. Extract all files together on a Windows PC with WebView2 Runtime. For first deployment, the Windows server needs OpenSSH, SFTP, password authentication for an administrator and the Visual C++ x64 runtime for ACC. Back up existing files and stop ACC before a fresh installation.
+Run the desktop installer on a Windows PC with WebView2 Runtime. Enable OpenSSH with SFTP on the Windows server and allow password sign-in for an administrator. When installing a new Agent, ACC Pitwall checks the Visual C++ x64 runtime and silently installs the bundled copy if needed. If prompted, restart the server when convenient and retry deployment. Back up existing server files and stop ACC Server after the event before deploying.
 
-Choose Deploy → Add server → First deployment. Enter the host, SSH credentials, SSH port (22), Agent port (9843) and a dedicated ACC directory. Select Deploy and pair and verify the SSH host key against a trusted source before approving.
+Choose Deploy → Add server → First deployment. Enter the host, SSH credentials, SSH port (22), Agent port and a dedicated ACC directory. Select Deploy and pair and verify the SSH host key against a trusted source before approving.
 
 Already paired PCs can select a saved server. For another PC, choose **Use a pairing code** and paste an invitation. Race Directors can create and copy invitations under Devices and audit on Agent 1.2.2. Invitations default to the Data Engineer role with unlimited pairings and no expiry. Revoking an invitation leaves existing devices connected unless you also revoke devices. The app no longer accesses legacy SSH profiles.
 

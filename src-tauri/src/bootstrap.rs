@@ -192,12 +192,12 @@ fn deployment_error(output: &str) -> String {
             | "EXISTING_SERVICE" | "EXISTING_VERSION" | "PAIR_FAILED" | "PORT_BUSY"
             | "BAD_ROOT" | "FIREWALL" | "SERVICE_START" | "ORPHAN_WRAPPER"
             | "WRAPPER_MISMATCH" | "DATA_INCOMPLETE" | "WRONG_AGENT"
-            | "ROLLED_BACK" | "ROLLBACK_FAILED" | "UPGRADE_FAILED"),
+            | "VC_REBOOT" | "VC_RUNTIME" | "ROLLED_BACK" | "ROLLBACK_FAILED" | "UPGRADE_FAILED"),
         ) => code,
         _ => match field("PW_STEP=") {
             Some(
                 step @ ("PREPARE" | "VERIFY" | "FOLDERS" | "DATA_ACL" | "AGENT_COPY" | "INIT"
-                | "EXTRACT" | "ACC_REGISTER" | "AGENT_REGISTER" | "ACC_ACCOUNT"
+                | "VC_RUNTIME" | "EXTRACT" | "ACC_REGISTER" | "AGENT_REGISTER" | "ACC_ACCOUNT"
                 | "AGENT_ACCOUNT" | "ACC_ACL" | "AGENT_ACL" | "SERVICE_ACL" | "RECOVERY"
                 | "EVENT_LOG" | "SERVICE_START" | "FIREWALL" | "PAIR_FAILED"),
             ) => step,
@@ -350,6 +350,7 @@ fn provision(
             send("acc-server.zip", &bytes)?;
         }
         progress(if existing { "reuse" } else { "install" });
+        if !existing { session.set_timeout(600_000); }
         let output = run(session, &install_script(id, &root, setup.port, agent))?;
         output
             .lines()

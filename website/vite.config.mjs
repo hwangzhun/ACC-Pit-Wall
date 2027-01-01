@@ -21,7 +21,7 @@ export default defineConfig({
     'GA4_MEASUREMENT_ID',
     'GTM_CONTAINER_ID',
   ],
-  define: desktop.define,
+  define: { ...desktop.define, __AGENT_PORT__: 42816 },
   resolve: {
     alias: [
       {

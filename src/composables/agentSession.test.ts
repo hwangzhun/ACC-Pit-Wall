@@ -28,7 +28,7 @@ test('deployment failures point to a specific stage without echoing server outpu
   expect(message('SSH_SERVICE_START', true)).toContain('logs')
   expect(message('SSH_DATA_INCOMPLETE', true)).toContain('私钥')
   expect(message('SSH_INSTALL', true)).toContain('Check-PitWall.cmd')
-  for (const stage of 'PREPARE VERIFY FOLDERS DATA_ACL AGENT_COPY INIT EXTRACT ACC_REGISTER AGENT_REGISTER ACC_ACCOUNT AGENT_ACCOUNT ACC_ACL AGENT_ACL SERVICE_ACL RECOVERY EVENT_LOG SERVICE_START FIREWALL PAIR_FAILED'.split(' ')) {
+  for (const stage of 'PREPARE VERIFY VC_RUNTIME VC_REBOOT FOLDERS DATA_ACL AGENT_COPY INIT EXTRACT ACC_REGISTER AGENT_REGISTER ACC_ACCOUNT AGENT_ACCOUNT ACC_ACL AGENT_ACL SERVICE_ACL RECOVERY EVENT_LOG SERVICE_START FIREWALL PAIR_FAILED'.split(' ')) {
     for (const zh of [true,false]) {
       const text=message('SSH_'+stage+' private',zh)
       expect(text).not.toBe(message('SSH_INSTALL',zh))

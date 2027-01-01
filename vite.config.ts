@@ -32,6 +32,7 @@ export default defineConfig({
   plugins: [vue()],
   define: {
     __AGENT_VERSION__: JSON.stringify(agentVersion),
+    __AGENT_PORT__: 9843,
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_AUTHOR__: JSON.stringify(typeof pkg.author === 'string' ? pkg.author.trim() : ''),
     __APP_REPO_URL__: JSON.stringify(normalizeRepositoryUrl(pkg.repository))

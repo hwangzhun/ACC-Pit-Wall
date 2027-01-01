@@ -7,7 +7,7 @@
 
 # ACC Pitwall
 
-**v3.0.0** · Windows x64 · Agent 1.2.2
+**v3.0.1** · Windows x64 · Agent 1.2.2
 
 [简体中文](#简体中文) · [English](#english) · [下载 / Releases](https://github.com/hwangzhun/ACC-Pit-Wall/releases)
 
@@ -18,7 +18,7 @@ ACC Pitwall 是为《神力科莎：竞速》（Assetto Corsa Competizione，简
 ### 开始使用
 
 1. 确认电脑运行 64 位 Windows，并已安装 Microsoft Edge WebView2 运行时。
-2. [下载 ACC-Pitwall-3.0.0-Win64-Setup.exe](https://github.com/hwangzhun/ACC-Pit-Wall/releases/download/V3.0.0/ACC-Pitwall-3.0.0-Win64-Setup.exe)，双击运行，按向导完成安装。
+2. [下载 ACC-Pitwall-3.0.1-Win64-Setup.exe](https://github.com/hwangzhun/ACC-Pit-Wall/releases/download/V3.0.1/ACC-Pitwall-3.0.1-Win64-Setup.exe)，双击运行，按向导完成安装。
 3. 从桌面或开始菜单启动 **ACC Pitwall**。
 
 **只想制作配置文件？** 无需连接 Agent。按下面的步骤设置赛事，最后在「JSON 预览」中选择所需文件，复制或下载即可。
@@ -35,9 +35,9 @@ ACC Pitwall 是为《神力科莎：竞速》（Assetto Corsa Competizione，简
 
 ### 连接服务器并开赛
 
-**第一次部署**需要一台启用 OpenSSH 和 SFTP 的 Windows 服务器，管理员账号需支持密码登录。请确认服务器已安装 ACC 所需的 Visual C++ x64 运行库。已有服务器请先备份文件，等比赛结束后停服。
+**第一次部署**前，请在 Windows 服务器上启用 OpenSSH（含 SFTP），确保管理员账号可以用密码登录。安装新 Agent 时，ACC Pitwall 会检查 Visual C++ x64 运行库，必要时使用随附的安装包静默安装。如果提示需要重启，请在方便时重启服务器，再次部署。已有专服请先备份文件，等比赛结束后停服。
 
-1. 打开「部署 → 添加服务器 → 首次部署」，填写服务器地址、管理员账号和密码、SSH 端口（默认 22）、Agent 端口（默认 TCP 9843）及 ACC Server 目录。
+1. 打开「部署 → 添加服务器 → 首次部署」，填写服务器地址、管理员账号和密码、SSH 端口（默认 22）、Agent 端口及 ACC Server 目录。
 2. 点击「部署并配对」，通过服务器控制台核对 SSH 主机指纹，再确认安装。配对完成后点击「连接」。客户端会记住服务器，下次打开时仍需手动连接。
 3. **已有赛事配置**时先点「读取当前配置」，核对后再修改。**新服务器**可直接选择准备好的预设，点击「部署配置」，确认赛道、赛段和规则后点击「启动」。
 4. 比赛进行中可以查看服务器状态和日志。此时「暂存配置」会把修改留到下次通过 Agent 启动或重启时应用。每节结束后，可在「成绩下载」中保存成绩文件。
@@ -67,7 +67,7 @@ ACC Pitwall is a Windows desktop app for running **Assetto Corsa Competizione (A
 ### Get started
 
 1. Make sure you’re running 64-bit Windows and have the Microsoft Edge WebView2 Runtime installed.
-2. [Download ACC-Pitwall-3.0.0-Win64-Setup.exe](https://github.com/hwangzhun/ACC-Pit-Wall/releases/download/V3.0.0/ACC-Pitwall-3.0.0-Win64-Setup.exe), double-click it and follow the installation wizard.
+2. [Download ACC-Pitwall-3.0.1-Win64-Setup.exe](https://github.com/hwangzhun/ACC-Pit-Wall/releases/download/V3.0.1/ACC-Pitwall-3.0.1-Win64-Setup.exe), double-click it and follow the installation wizard.
 3. Launch **ACC Pitwall** from the desktop or Start menu.
 
 **Only need the configuration files?** You can prepare the event locally without connecting to an Agent. Open **JSON Preview** when you finish, select a file and copy or download it.
@@ -84,9 +84,9 @@ ACC Pitwall is a Windows desktop app for running **Assetto Corsa Competizione (A
 
 ### Connect and start the server
 
-**First deployment** requires a Windows server with OpenSSH, SFTP, password sign-in for an administrator and the Visual C++ x64 runtime for ACC. For an existing installation, back up the files and stop ACC Server once the event is over.
+**First deployment** — Enable OpenSSH with SFTP on the Windows server and allow password sign-in for an administrator. When installing a new Agent, ACC Pitwall checks the Visual C++ x64 runtime and silently installs the bundled copy if needed. If prompted, restart the server when convenient and retry deployment. Back up existing server files and stop ACC Server after the event before deploying.
 
-1. Open **Deploy → Add server → First deployment**. Enter the host, administrator credentials, SSH port (default 22), Agent port (default TCP 9843) and ACC Server directory.
+1. Open **Deploy → Add server → First deployment**. Enter the host, administrator credentials, SSH port (default 22), Agent port and ACC Server directory.
 2. Select **Deploy and pair**. Check the SSH host fingerprint against the server console before confirming. Once paired, select **Connect**. The app remembers the server and waits for you to connect each time you open it.
 3. **For an existing event**, select **Pull active settings** and review them before editing. **For a new server**, load your preset, select **Deploy settings**, check the track, sessions and rules, then select **Start**.
 4. Monitor server status and logs during the race. **Stage settings** saves changes for the next start or restart through the Agent. After each session, open **Results** to download the results file.

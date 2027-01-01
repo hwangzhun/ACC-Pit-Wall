@@ -14,6 +14,48 @@ $data=Join-Path $env:ProgramData 'ACCPitWallAgent'
 $agent='ACCPitWallAgent'
 $acc='ACCPitWallServer'
 $rule='ACCPitWallAgent-In'
+function Test-VcRuntime {
+ $system = if ([Environment]::Is64BitProcess) { 'System32' } else { 'Sysnative' }
+ foreach ($dll in 'msvcp140.dll','vcruntime140.dll') {
+  if (!(Test-Path -LiteralPath "$env:SystemRoot\$system\$dll" -PathType Leaf)) { return $false }
+ }
+ foreach ($view in 'Registry64','Registry32') {
+  $base=[Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine',$view)
+  try {
+   $key=$base.OpenSubKey('SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64')
+   if (!$key) { continue }
+   try {
+    $version=$null
+    if ($key.GetValue('Installed') -eq 1 -and
+        [version]::TryParse(([string]$key.GetValue('Version')).TrimStart('v','V'),[ref]$version) -and
+        $version -ge [version]'14.12.25810') { return $true }
+   } finally { $key.Dispose() }
+  } finally { $base.Dispose() }
+ }
+ return $false
+}
+function Install-VcRuntime([string]$Folder) {
+ $global:PitWallStep='VC_RUNTIME'
+ if (Test-VcRuntime) { return }
+ Add-Type -AssemblyName System.IO.Compression.FileSystem
+ $installer=Join-Path $Folder ('vc-'+[guid]::NewGuid().ToString('N')+'.exe')
+ $zip=[IO.Compression.ZipFile]::OpenRead((Join-Path $Folder 'acc-server.zip'))
+ try {
+  $entry=$zip.GetEntry('VC_redist.x64.exe')
+  if (!$entry) { throw 'VC_RUNTIME' }
+  [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$installer,$false)
+  if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne '52dcfaf0c7cf62c333e12457339a581ac369e06576f93ded45ac002a1b3621fb') { throw 'CHECKSUM' }
+  $process=Start-Process -FilePath $installer -ArgumentList '/install','/quiet','/norestart' -Wait -PassThru
+  $global:PitWallExit=$process.ExitCode
+  if ($process.ExitCode -in 3010,1641) { throw 'VC_REBOOT' }
+  # Another installer may have installed a newer runtime concurrently.
+  if ($process.ExitCode -notin 0,1638,-2147023258 -or !(Test-VcRuntime)) { throw 'VC_RUNTIME' }
+  $global:PitWallExit=$null
+ } finally {
+  $zip.Dispose()
+  if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force }
+ }
+}
 function Invoke-Checked([string]$File,[string[]]$Arguments) {
  & $File @Arguments
  if ($LASTEXITCODE -ne 0) { $global:PitWallExit=[int]$LASTEXITCODE; throw "$File failed ($LASTEXITCODE)" }
@@ -130,6 +172,7 @@ if (!$old) {
  Set-Wrapper $Root ACCServerService $acc "$Root\accServer.exe" '' Manual -CheckOnly
 }
 if ((Test-Path "$data\cert.der") -ne (Test-Path "$data\key.der")) {throw 'DATA_INCOMPLETE'}
+if ($ProvisionACC) { Install-VcRuntime $PSScriptRoot }
 $global:PitWallStep='DATA_ACL'
 Invoke-Checked icacls.exe @($data,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F')
 $global:PitWallStep='AGENT_COPY'

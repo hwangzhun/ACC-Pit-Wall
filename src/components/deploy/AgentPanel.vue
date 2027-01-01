@@ -328,7 +328,7 @@ watchEffect(() => {
 })
 
 const editing = ref(false)
-const draft = ref({ name: '', host: '', port: 9843 })
+const draft = ref({ name: '', host: '', port: __AGENT_PORT__ })
 const validHost = computed(() => {
   const host = draft.value.host.trim()
   if (!host || /[\s/?#@\\]/.test(host)) return false

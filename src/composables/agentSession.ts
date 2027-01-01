@@ -35,6 +35,8 @@ export function message(e: string, zh: boolean) {
     [/SSH_DATA_INCOMPLETE/, 'Agent 证书与私钥不完整。请从同一份备份恢复，不要删除数据库。', 'Agent certificate or private key is missing. Restore the pair from the same backup. Keep the database.'],
     [/SSH_AGENT_COPY/, '无法写入 Agent 程序，请检查文件占用及安全软件记录。', 'Cannot copy the Agent executable. Check file locks and security software.'],
     [/SSH_INIT/, 'Agent 数据库或证书初始化失败，请检查 ProgramData 下的 ACCPitWallAgent 目录。', 'Agent database or certificate setup failed. Check ACCPitWallAgent under ProgramData.'],
+    [/SSH_VC_REBOOT/, 'Visual C++ 运行库需要重启服务器才能完成安装。请在合适的时间重启后重新部署。', 'Restart the server when convenient to finish installing Visual C++, then retry deployment.'],
+    [/SSH_VC_RUNTIME/, 'Visual C++ x64 运行库安装或验证失败。请检查服务器临时目录中的 dd_vcredist 日志后重试。', 'Visual C++ x64 setup or verification failed. Check the dd_vcredist logs in the server temp folder and retry.'],
     [/SSH_EXTRACT/, 'ACC Server 文件解压失败，请检查系统盘空间和目标目录权限。', 'ACC extraction failed. Check disk space and folder permissions.'],
     [/SSH_ACC_REGISTER/, 'ACC 服务注册失败，请查看 ACC Server 目录中的 ACCServerService.wrapper.log。', 'ACC service registration failed. Check ACCServerService.wrapper.log.'],
     [/SSH_AGENT_REGISTER/, 'Agent 服务注册失败，请查看 Agent 目录中的 PitWallService.wrapper.log。', 'Agent registration failed. Check PitWallService.wrapper.log.'],

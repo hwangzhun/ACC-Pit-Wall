@@ -11,7 +11,7 @@ const copy = (value) => JSON.parse(JSON.stringify(value))
 const presets = new Map()
 const servers = new Map()
 export const host = 'gt.pitwall.example'
-function profile(port = 9843) {
+function profile(port = __AGENT_PORT__) {
   const id = 'demo-' + (servers.size + 1)
   servers.set(id, makeServer(id))
   return {
