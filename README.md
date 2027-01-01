@@ -15,6 +15,8 @@
 
 ACC Pitwall 是为《神力科莎：竞速》（Assetto Corsa Competizione，简称 ACC）专用服务器设计的桌面工具。你可以在赛前排好练习、排位和正赛，导入车手名单，把整场比赛保存为预设。比赛当天，连接服务器就能下发配置、开服、查看日志，赛后还能下载成绩。
 
+准备参赛？用[模拟赛车燃油计算器](https://fuel.hwangzhun.com/)估算起跑油量、进站圈数和每站补油量。
+
 ### 开始使用
 
 1. 确认电脑运行 64 位 Windows，并已安装 Microsoft Edge WebView2 运行时。
@@ -63,6 +65,8 @@ ACC Pitwall 是为《神力科莎：竞速》（Assetto Corsa Competizione，简
 ## English
 
 ACC Pitwall is a Windows desktop app for running **Assetto Corsa Competizione (ACC)** dedicated servers. Plan practice, qualifying and race sessions, import the entry list and save the event as a preset. On race day, connect to the server to deploy the settings, start the event and follow the logs. Download the results after each session.
+
+Driving in the race? Use the [Sim Racing Fuel Calculator](https://fuel.hwangzhun.com/) to plan your starting fuel, pit laps and refills.
 
 ### Get started
 

@@ -392,6 +392,16 @@ function outbound(event) {
         </p>
       </details>
     </section>
+    <aside class="companion wrap" aria-labelledby="fuel-title">
+      <div>
+        <strong>{{ t('赛前策略', 'Race strategy') }}</strong>
+        <h2 id="fuel-title">{{ t('模拟赛车燃油计算器', 'Sim Racing Fuel Calculator') }}</h2>
+        <p>{{ t('赛程定好了？输入比赛时长、平均圈速和每圈油耗，算出起跑油量、进站圈数和每站补油量。', 'Race scheduled? Enter the duration, average lap time and fuel per lap to plan your starting fuel, pit laps and refills.') }}</p>
+      </div>
+      <a href="https://fuel.hwangzhun.com/" target="_blank" rel="noopener">
+        {{ t('打开计算器', 'Open calculator') }} <Icon name="arrow-up-right" />
+      </a>
+    </aside>
   </main>
   <footer class="wrap">
     <span>ACC Pitwall · Hwangzhun</span>
